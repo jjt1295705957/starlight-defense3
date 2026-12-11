@@ -976,7 +976,7 @@
       const zones = [];
       let tries = 0;
       while (zones.length < count && tries++ < 60) {
-        const start = Math.random() * P;
+        const start = P * 0.1 + Math.random() * (P * 0.86 - zoneLen);
         const ok = zones.every(z => {
           const gap = Math.abs(((start - z.start) % P + P) % P);
           const g2 = Math.min(gap, P - gap);
@@ -1332,9 +1332,9 @@
       { key: 'watermelon', color: '#16a34a', leaf: '#ef4444' }
     ];
 
-    function spawnEnemy(k = 0, g = 1) {
+    function spawnEnemy(k = 0, g = 1, startDist = 0) {
       const wps = arena.waypoints;
-      if (wps.length < 4) return;
+      if (wps.length < 3) return;
 
       const stats = getEnemyStats(state.round);
       const isFruit = state.round > 40 || config.mode === 'eternal';
@@ -1344,13 +1344,18 @@
 
       let wpIdx = 0;
       let segT = 0;
+      if (startDist > 0 && arena.cum) {          // 밀집 라운드: 출발점이 아니라 통로 곳곳에 나눠서 등장
+        const P = arena.pathLen, d = startDist % P;
+        while (wpIdx < wps.length - 1 && d >= arena.cum[wpIdx + 1]) wpIdx++;
+        segT = (d - arena.cum[wpIdx]) / Math.max(1, arena.cum[wpIdx + 1] - arena.cum[wpIdx]);
+      }
       if (hasSub('RS')) {
-        wpIdx = Math.floor(Math.random() * 4);
+        wpIdx = Math.floor(Math.random() * wps.length);
         segT = Math.random() * 0.85;
       }
 
       const p0 = wps[wpIdx];
-      const p1 = wps[(wpIdx + 1) % 4];
+      const p1 = wps[(wpIdx + 1) % wps.length];
       if (g > 1) segT += (k % 2) * (14 / Math.max(1, Math.hypot(p1.x - p0.x, p1.y - p0.y)));
       state.enemies.push({
         x: p0.x + (p1.x - p0.x) * segT,
@@ -1399,6 +1404,7 @@
       state.spawnQueue = getRoundEnemyCount(r);
       state.roundTotal = state.spawnQueue;
       state.spawnCooldown = 0.18;
+      state.groupCounter = 0;
 
       let dur = config.mode === 'eternal' ? 28 : 25;
       if (hasSub('DT')) dur *= 0.7;
@@ -1993,7 +1999,12 @@
         while (state.spawnQueue > 0 && state.spawnCooldown <= 0 && guard++ < 100) {
           // 3~4마리씩 뭉쳐서 나오고, 다음 무리까지 간격을 둠
           const g = Math.min(state.spawnQueue, Math.random() < 0.5 ? 3 : 4);
-          for (let k = 0; k < g; k++) spawnEnemy(k, g);
+          // 같은 자리에 뭉치지 않도록: 간격이 좁은 라운드는 무리를 통로 곳곳에 분산
+          const stSpeed = getEnemyStats(state.round).speed;
+          const gapPx = stSpeed * state.spawnInterval * g;
+          state.groupCounter = (state.groupCounter || 0) + 1;
+          const startD = gapPx < 60 ? ((state.groupCounter * 0.618034) % 1) * arena.pathLen : 0;
+          for (let k = 0; k < g; k++) spawnEnemy(k, g, startD);
           state.spawnQueue -= g;
           state.spawnCooldown += state.spawnInterval * g;
         }
@@ -2009,7 +2020,7 @@
         en.age += simDt;
 
         const p0 = wps[en.wpIdx];
-        const p1 = wps[(en.wpIdx + 1) % 4];
+        const p1 = wps[(en.wpIdx + 1) % wps.length];
         const segLen = Math.max(1, Math.hypot(p1.x - p0.x, p1.y - p0.y));
         let spd = en.speed * en.spdMul * (en.slowTimer > 0 ? 0.45 : 1.0) * (en.stagger > 0 ? 0.3 : 1.0) * zoneSpeedMul(en);
         if (en.pushBack > 0.1) {            // 피격 시 뒤로 살짝 밀림
@@ -2022,10 +2033,10 @@
         en.segT += (spd * simDt) / segLen;
         if (en.segT >= 1) {
           en.segT -= 1;
-          en.wpIdx = (en.wpIdx + 1) % 4;
+          en.wpIdx = (en.wpIdx + 1) % wps.length;
         }
         const c0 = wps[en.wpIdx];
-        const c1 = wps[(en.wpIdx + 1) % 4];
+        const c1 = wps[(en.wpIdx + 1) % wps.length];
         en.x = c0.x + (c1.x - c0.x) * en.segT;
         en.y = c0.y + (c1.y - c0.y) * en.segT;
         {
