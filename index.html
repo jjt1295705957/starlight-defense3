@@ -1006,6 +1006,9 @@
       enemyShots: [],
       endReason: '',
       effects: [],
+      sparks: [],
+      perk: { atk: 0, aspd: 0, cri: 0, hp: 0, skill: 0 },
+      freeDraws: 0, drawCount: 0, slayerBuilt: 0, evt: null,
       floatTexts: []
     };
 
@@ -1448,6 +1451,7 @@
       if (wps.length < 3) return;
 
       const stats = getEnemyStats(state.round);
+      if (state.evt) { stats.maxHp = Math.round(stats.maxHp * state.evt.hp); stats.speed *= state.evt.spd; }
       const isFruit = state.round > 40 || config.mode === 'eternal';
       const vis = isFruit
         ? FRUIT_ENEMIES[(state.round - 1) % FRUIT_ENEMIES.length]
@@ -1490,6 +1494,12 @@
       });
     }
 
+    const ROUND_EVENTS = [
+      { id: 'gold',  icon: '💰', name: '황금 라운드', desc: '몬스터가 황금빛! SP 3배 + 광물 자주 드랍', cnt: 1,   hp: 1,   spd: 1,    spMul: 3, killMin: 0.35 },
+      { id: 'rush',  icon: '🌪️', name: '질주 라운드', desc: '몬스터가 훨씬 빠르고 많이 나옵니다', cnt: 1.3, hp: 0.8, spd: 1.5,  spMul: 2, killMin: 0.2 },
+      { id: 'giant', icon: '🛡️', name: '거인 라운드', desc: '수는 적지만 매우 단단합니다 (광물 확정 드랍)', cnt: 0.35, hp: 3.2, spd: 0.8, spMul: 3, killMin: 1 },
+      { id: 'horde', icon: '🧟', name: '대군 라운드', desc: '약한 몬스터가 2배! 광역기로 쓸어버리세요', cnt: 2,   hp: 0.5, spd: 1,    spMul: 1.5, killMin: 0.08 }
+    ];
     function startRound(r) {
       state.round = r;
       {
@@ -1514,7 +1524,12 @@
         const msg = `🌿 늪 ${sw}곳(느려짐) · ⚡ 가속 ${bo}곳(빨라짐)`;
         showToast(r % 10 === 0 ? `🐲 ${r}R 보스 라운드! 지형 ${sw + bo}곳 — ${msg}` : `🗺️ ${r}R 지형: ${msg}`);
       }
-      state.spawnQueue = getRoundEnemyCount(r);
+      state.evt = null;
+      if (r >= 6 && r % 5 !== 0 && config.mode !== 'tower' && Math.random() < 0.3) {
+        state.evt = ROUND_EVENTS[Math.floor(Math.random() * ROUND_EVENTS.length)];
+        showToast(`${state.evt.icon} 이벤트 라운드 — ${state.evt.name}: ${state.evt.desc}`);
+      }
+      state.spawnQueue = Math.max(4, Math.round(getRoundEnemyCount(r) * (state.evt ? state.evt.cnt : 1)));
       state.roundTotal = state.spawnQueue;
       state.spawnCooldown = 0.18;
       state.groupCounter = 0;
@@ -1549,7 +1564,7 @@
       const ascRed = Math.max(0.03, 1 - state.ascension * 0.055);
       const towerRed = config.mode === 'tower' ? 0.02 : 1.0;
 
-      return Math.max(1, Math.round(u.baseAtk * adBonus * enhBonus * diff.dmgTaken * ascRed * towerRed * (1 + eqSum(u, 'atk') / 100)));
+      return Math.max(1, Math.round(u.baseAtk * adBonus * enhBonus * diff.dmgTaken * ascRed * towerRed * (1 + eqSum(u, 'atk') / 100) * (1 + state.perk.atk / 100)));
     }
 
     function damageUnit(u, dmg) {
@@ -1563,7 +1578,7 @@
           u.hp = u.maxHp * 0.6; u.reviveCd = 12; u.invulnUntil = state.time + 3;
           const dm = Math.round(getUnitDamage(u) * 6);
           state.enemyShots.push({ kind: 'ring', x: u.x, y: u.y, r: 210, life: 0.7, max: 0.7, rgb: hexToRgb(u.trim) });
-          for (const en of state.enemies.slice()) if (en.falling <= 0 && Math.hypot(en.x - u.x, en.y - u.y) <= 210) damageEnemy(en, dm, true);
+          for (const en of state.enemies.slice()) if (!(en.falling > 0) && Math.hypot(en.x - u.x, en.y - u.y) <= 210) damageEnemy(en, dm, true);
           triggerScreenShake(7, 0.4);
           showToast(`♾️ ${u.name} 불사의 부활!`);
         } else { u.hp = 1; u.invulnUntil = state.time + 0.8; }
@@ -1631,7 +1646,35 @@
       showToast(`☄️ ${r}R 낙하 몬스터 ${n}기! ${limit}초 안에 처치 (파편 획득, 실패 시 게임오버)`);
     }
 
-    function damageEnemy(en, rawDmg, isCrit = false, armorPierce = 0) {
+    function fmtNum(n) {
+      if (n >= 1e9) return (n / 1e9).toFixed(1) + 'B';
+      if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M';
+      if (n >= 1e4) return (n / 1e3).toFixed(1) + 'K';
+      return String(Math.round(n));
+    }
+    function hitJuice(en, dmg, isCrit, color) {
+      if (state.floatTexts.length < 42 && (isCrit || Math.random() < 0.75)) {
+        state.floatTexts.push({ x: en.x + (Math.random() - 0.5) * 14, y: en.y - 10, text: fmtNum(dmg) + (isCrit ? '!' : ''), color: isCrit ? '#fde047' : '#f8fafc', life: isCrit ? 0.75 : 0.5, size: isCrit ? 15 : 10 });
+      }
+      const n = isCrit ? 8 : 3;
+      if (state.sparks.length < 260) {
+        for (let i = 0; i < n; i++) {
+          const a = Math.random() * 6.283, sp = 60 + Math.random() * (isCrit ? 190 : 110);
+          state.sparks.push({ x: en.x, y: en.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.28 + Math.random() * 0.2, max: 0.45, c: isCrit ? '#fef08a' : (color || '#fde68a'), s: isCrit ? 2.6 : 1.8 });
+        }
+      }
+      if (isCrit && state.shakeTimer <= 0) triggerScreenShake(1.8, 0.07);
+    }
+    function killJuice(en) {
+      if (state.sparks.length < 260) {
+        for (let i = 0; i < 14; i++) {
+          const a = Math.random() * 6.283, sp = 40 + Math.random() * 220;
+          state.sparks.push({ x: en.x, y: en.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.35 + Math.random() * 0.3, max: 0.65, c: i % 2 ? '#fb7185' : '#fde047', s: 2.4 });
+        }
+      }
+      if (state.effects.length < 40) state.effects.push({ kind: 'ring', x: en.x, y: en.y, r: 26, color: '#fda4af', life: 0.25, maxLife: 0.25 });
+    }
+    function damageEnemy(en, rawDmg, isCrit = false, armorPierce = 0, hitColor = null) {
       if (en.falling > 0) return;
       if (en.shield > 0) {
         if (state.floatTexts.length < 22 && Math.random() < 0.2) state.floatTexts.push({ x: en.x, y: en.y - 28, text: '무적', color: '#bae6fd', life: 0.5 });
@@ -1649,15 +1692,18 @@
         en.pushCd = 0.18;
       }
 
-      if (isCrit && state.floatTexts.length < 22) {
-        state.floatTexts.push({ x: en.x, y: en.y - 14, text: `${dmg}!`, color: '#fde047', life: 0.5 });
-      }
+      hitJuice(en, dmg, isCrit, hitColor);
 
       if (en.hp <= 0) {
         const idx = state.enemies.indexOf(en);
         if (idx !== -1) {
           state.enemies.splice(idx, 1);
           state.kills++;
+          killJuice(en);
+          if (state.evt) {
+            state.sp += Math.round(Math.max(3, getDiff().coef / 55) * (state.evt.spMul - 1));
+            if (Math.random() < state.evt.killMin) state.minerals += 1;
+          }
           if (en.isDropper && en.elem) {
             const fast = (state.time - state.dropT0) < state.dropLimit / 2;
             const gain = fast ? 2 : 1;
@@ -1702,7 +1748,7 @@
       }
       if (!primaryTarget) return false;
 
-      const apMult = 1 + state.spLevels.ap * 0.10;
+      const apMult = (1 + state.spLevels.ap * 0.10) * (1 + state.perk.skill / 100);
       const baseDmg = Math.round(getUnitDamage(u) * (1.85 + u.tierIdx * 0.25) * apMult);
       u.recoil = 1.0;
       u.skillFlash = 0.45;
@@ -1768,24 +1814,25 @@
      * ============================================================================
      */
     function getDrawCost() {
-      return hasSub('Hr') ? 20 : 2;
+      if (state.freeDraws > 0) return 0;
+      return (hasSub('Hr') ? 20 : 2) + Math.min(14, Math.floor((state.drawCount || 0) / 4));
     }
 
     function rollTierId() {
       const r = Math.random() * 100;
       const diffIdx = DIFFICULTIES.findIndex(d => d.id === config.diffId);
       const luck = diffIdx * 0.8;
-      if (r < 2.2 + luck * 0.25) return 'hidden';
-      if (r < 9.5 + luck * 0.6)  return 'top';
-      if (r < 25.0 + luck * 1.0) return 'high';
-      if (r < 56.0 + luck * 0.5) return 'mid';
+      if (r < 1.0 + luck * 0.15) return 'hidden';
+      if (r < 5.0 + luck * 0.4)  return 'top';
+      if (r < 17.0 + luck * 0.7) return 'high';
+      if (r < 50.0 + luck * 0.4) return 'mid';
       return 'low';
     }
 
     const UNIT_BASE_HP = { low: 150, mid: 260, high: 420, top: 700, hidden: 1100 };
     function enemyAtkDmg(round) { return (5 + round * 0.75) * 1.2 * 1.5 * Math.pow(1.06, round / 5); }
     function createUnitInstance(template, x, y) {
-      const hpMax = Math.round((UNIT_BASE_HP[template.tierId] || 150) * (1 + (state.round || 1) * 0.04) * (template.immortal ? 6 : (template.ultimate ? 3 : 1)));
+      const hpMax = Math.round((UNIT_BASE_HP[template.tierId] || 150) * (1 + (state.round || 1) * 0.04) * (template.immortal ? 6 : (template.slayer ? 4 : (template.ultimate ? 3 : 1))) * (1 + state.perk.hp / 100));
       return {
         hp: hpMax,
         maxHp: hpMax,
@@ -1833,6 +1880,110 @@
       };
     }
     const IM_COST = 25;
+    // ---- 멸살 병기: 고라운드용 다중 스킬 학살 유닛 ----------------------------------
+    const SLAYER_MIN_ROUND = 30;
+    const SLAYERS = [
+      { id: 'sl_blade',  name: '천검의 학살자 카르마',  icon: '🗡️', trim: '#fb7185', sprite: 'blader', cd: 3.6, skill: '천검 난무', desc: '가까운 적 10기를 연속 참격 — 일반 몬스터는 한 번에 처치' },
+      { id: 'sl_meteor', name: '유성의 군주 메테오라',  icon: '☄️', trim: '#f97316', sprite: 'wyrm',   cd: 4.5, skill: '유성 대학살', desc: '유성 8발이 적 밀집 지점에 연속 낙하 (광역)' },
+      { id: 'sl_laser',  name: '차원 포수 에테르',      icon: '🔭', trim: '#22d3ee', sprite: 'cannon', cd: 3.4, skill: '관통 광선', desc: '맵을 가로지르는 광선 3줄기가 일직선의 적을 모두 관통' },
+      { id: 'sl_storm',  name: '폭풍의 지배자 라이덴',  icon: '⛈️', trim: '#facc15', sprite: 'titan',  cd: 4.0, skill: '연쇄 천벌', desc: '번개가 14번 튕기며 적을 연쇄 처치' },
+      { id: 'sl_time',   name: '시간의 파괴자 크로노스', icon: '⏳', trim: '#c084fc', sprite: 'orb',    cd: 7.0, skill: '시간 정지', desc: '전장의 모든 적을 정지시키고 큰 피해를 입힘' },
+      { id: 'sl_judge',  name: '심판의 집행자 유스티아', icon: '⚖️', trim: '#fde047', sprite: 'giant',  cd: 5.5, skill: '일격 처형', desc: '가장 단단한 적 5기에게 초거대 일격 (보스에게도 큰 피해)' }
+    ];
+    function mkSlayer(S) {
+      return {
+        id: S.id, codeNo: 980 + SLAYERS.indexOf(S), tierId: 'hidden', tierIdx: 4, tierName: '멸살', tierColor: '#fb7185',
+        name: S.name, race: 'mech', spriteKind: S.sprite, actionType: 'beam', actionLabel: S.skill,
+        skillName: S.skill, skillDesc: S.desc, baseAtk: 1800, range: 260, cd: 0.5, splash: 40,
+        hull: '#111827', trim: S.trim, slayer: true, slId: S.id, slCd: 2
+      };
+    }
+    function slayerCost() { return 35 + 15 * (state.slayerBuilt || 0); }
+    function craftSlayer(S) {
+      const cost = slayerCost();
+      if (state.round < SLAYER_MIN_ROUND) { showToast(`멸살 병기는 ${SLAYER_MIN_ROUND}라운드부터 소환할 수 있습니다.`); return false; }
+      if (state.minerals < cost) { showToast(`광물 💎 ${cost}개가 필요합니다.`); return false; }
+      if (state.units.length >= MAX_FREEFORM_UNITS) { showToast(`배치 한도(${MAX_FREEFORM_UNITS}기)입니다.`); return false; }
+      state.minerals -= cost; state.slayerBuilt++;
+      const pos = findFreeformSpawnPosition();
+      const u = createUnitInstance(mkSlayer(S), pos.x, pos.y);
+      state.units.push(u); state.selectedUid = u.uid;
+      triggerScreenShake(9, 0.5); sfx.fanfare();
+      state.enemyShots.push({ kind: 'ring', x: pos.x, y: pos.y, r: 150, life: 0.7, max: 0.7, rgb: hexToRgb(S.trim) });
+      showToast(`⚔️ 멸살 병기 [${S.name}] 투입!`);
+      updateHud(); updateInspector();
+      return true;
+    }
+    function slayerDmg(u) {
+      return Math.round(getEnemyStats(state.round).maxHp * 1.3 * (1 + eqSum(u, 'atk') / 100) * (1 + state.spLevels.ap * 0.05) * (1 + state.perk.skill / 100) * (1 + state.perk.atk / 200));
+    }
+    function slayerHit(en, dmg) {
+      if (en.isBoss || en.isDropper || en.isDungeon && en.isBoss) dmg = Math.min(dmg, en.maxHp * 0.07);
+      damageEnemy(en, dmg, true, 0.7);
+    }
+    function slayerCast(u) {
+      const base = slayerDmg(u);
+      const live = state.enemies.filter(e => !(e.falling > 0));
+      if (!live.length) return false;
+      u.skillFlash = 0.7; u.recoil = 1;
+      const fx = state.effects, pj = state.projectiles;
+      const by = (a, b) => a;
+      if (u.slId === 'sl_blade') {
+        live.sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y));
+        for (const en of live.slice(0, 10)) {
+          if (fx.length < 60) fx.push({ kind: 'slash', x: en.x, y: en.y, r: 40, color: '#fb7185', life: 0.4, maxLife: 0.4 });
+          slayerHit(en, base);
+        }
+        sfx.crit(); triggerScreenShake(5, 0.2);
+      } else if (u.slId === 'sl_meteor') {
+        for (let i = 0; i < 8; i++) {
+          const c = live[Math.floor(Math.random() * live.length)];
+          if (fx.length < 60) fx.push({ kind: 'pillar', x: c.x, y: c.y, r: 90, color: '#f97316', life: 0.5, maxLife: 0.5 });
+          for (const en of state.enemies.slice()) if (!(en.falling > 0) && Math.hypot(en.x - c.x, en.y - c.y) <= 90) slayerHit(en, base * 0.85);
+        }
+        sfx.blast(); triggerScreenShake(8, 0.35);
+      } else if (u.slId === 'sl_laser') {
+        for (let k = 0; k < 3; k++) {
+          const t = live[Math.floor(Math.random() * live.length)];
+          const a = Math.atan2(t.y - u.y, t.x - u.x), dx = Math.cos(a), dy = Math.sin(a);
+          pj.push({ kind: 'beam', x: u.x, y: u.y, tx: u.x + dx * 900, ty: u.y + dy * 900, color: '#22d3ee', isCrit: true, life: 0.35 });
+          for (const en of state.enemies.slice()) {
+            if (en.falling > 0) continue;
+            const px = en.x - u.x, py = en.y - u.y, along = px * dx + py * dy;
+            if (along > 0 && Math.abs(px * dy - py * dx) <= 24) slayerHit(en, base * 1.1);
+          }
+        }
+        sfx.blast(); triggerScreenShake(6, 0.25);
+      } else if (u.slId === 'sl_storm') {
+        let px = u.x, py = u.y; const hit = new Set();
+        for (let j = 0; j < 14; j++) {
+          let best = null, bd = 9999;
+          for (const en of live) { if (hit.has(en)) continue; const d = Math.hypot(en.x - px, en.y - py); if (d < bd && (j === 0 || d < 200)) { bd = d; best = en; } }
+          if (!best) break;
+          hit.add(best);
+          pj.push({ kind: 'lightning', x: px, y: py, tx: best.x, ty: best.y, color: '#fde047', isCrit: true, life: 0.3 });
+          slayerHit(best, base * 1.2);
+          px = best.x; py = best.y;
+        }
+        sfx.shoot('lightning'); triggerScreenShake(5, 0.2);
+      } else if (u.slId === 'sl_time') {
+        state.enemyShots.push({ kind: 'ring', x: u.x, y: u.y, r: 340, life: 0.9, max: 0.9, rgb: hexToRgb('#c084fc') });
+        for (const en of live) {
+          en.slowTimer = Math.max(en.slowTimer, 3); en.stagger = Math.max(en.stagger, 2);
+          if (Math.hypot(en.x - u.x, en.y - u.y) <= 340) slayerHit(en, base * 1.0);
+        }
+        sfx.blast(); triggerScreenShake(7, 0.4);
+      } else if (u.slId === 'sl_judge') {
+        live.sort((a, b) => b.maxHp - a.maxHp);
+        for (const en of live.slice(0, 5)) {
+          if (fx.length < 60) fx.push({ kind: 'pillar', x: en.x, y: en.y, r: 70, color: '#fde047', life: 0.55, maxLife: 0.55 });
+          slayerHit(en, base * 3);
+        }
+        sfx.crit(); triggerScreenShake(9, 0.35);
+      }
+      state.floatTexts.push({ x: u.x, y: u.y - 26, text: `⚔️ ${u.skillName}!`, color: u.trim, life: 0.9, size: 14 });
+      return true;
+    }
     function fuseImmortal(uidA, uidB) {
       const A = state.units.find(x => x.uid === uidA), B = state.units.find(x => x.uid === uidB);
       if (!A || !B || A === B) return false;
@@ -1875,6 +2026,34 @@
       triggerUnitActionSkill(u);
       showToast(`🌟 최강 유닛 [${tpl.name}] 탄생! 도감에 등록되었습니다.`);
       return true;
+    }
+    const PERKS = [
+      { icon: '⚔️', name: '무기 연마', desc: '모든 유닛 공격력 +12%', fn: () => { state.perk.atk += 12; } },
+      { icon: '⚡', name: '질풍의 박자', desc: '모든 유닛 공격속도 +10%', fn: () => { state.perk.aspd += 10; } },
+      { icon: '🎯', name: '급소 노리기', desc: '치명타 확률 +6%', fn: () => { state.perk.cri += 6; } },
+      { icon: '🛡️', name: '강철 체질', desc: '유닛 체력 +20% (현재 유닛 즉시 회복)', fn: () => { state.perk.hp += 20; for (const u of state.units) { u.baseMaxHp = Math.round(u.baseMaxHp * 1.2); u.maxHp = Math.round(u.maxHp * 1.2); u.hp = u.maxHp; } } },
+      { icon: '💥', name: '스킬 증폭', desc: '액션 스킬 피해 +25%', fn: () => { state.perk.skill += 25; } },
+      { icon: '💎', name: '광물 상자', desc: '광물 +18', fn: () => { state.minerals += 18; } },
+      { icon: '🎫', name: '무료 소환권', desc: '다음 소환 5번 무료', fn: () => { state.freeDraws += 5; } },
+      { icon: '🗝️', name: '던전 열쇠 꾸러미', desc: '던전 열쇠 +2', fn: () => { state.keys += 2; } },
+      { icon: '🌟', name: '파편 보급', desc: '무작위 속성 파편 2종 +3개씩', fn: () => { ELEM_KEYS.slice().sort(() => Math.random() - 0.5).slice(0, 2).forEach(k => { state.shards[k] += 3; }); progression.shards = { ...state.shards }; saveProgression(); } },
+      { icon: '❤️', name: '생명의 축복', desc: '라이프 +3', fn: () => { state.lives += 3; } }
+    ];
+    function openPerkWindow() {
+      if (!state.running || document.getElementById('perkWin')) return;
+      state.paused = true;
+      const picks = PERKS.slice().sort(() => Math.random() - 0.5).slice(0, 3);
+      const ov = document.createElement('div'); ov.id = 'perkWin'; ov.className = 'gwin';
+      ov.style.zIndex = 87;
+      ov.innerHTML = `${GEAR_CSS}<div class="gbox" style="border-color:rgba(253,224,71,.6)"><h3 style="color:#fde047">🎴 ${state.round}R 돌파! 보너스 선택</h3>
+        <div style="font-size:11px;text-align:center;color:#cbd5e1;margin:4px 0 8px">이번 판 동안 유지되는 강화를 하나 고르세요</div>
+        ${picks.map((pk, i) => `<div class="gi" style="border-color:#fde047"><div style="font-size:26px;width:34px;text-align:center">${pk.icon}</div><div style="flex:1"><b style="font-size:13px;color:#fde047">${pk.name}</b><div style="font-size:11px;color:#94a3b8">${pk.desc}</div></div><button class="gb" data-i="${i}" style="background:#f59e0b;color:#1c1917">선택</button></div>`).join('')}</div>`;
+      ov.querySelectorAll('.gb').forEach(b => b.onclick = () => {
+        const pk = picks[+b.dataset.i]; pk.fn();
+        showToast(`${pk.icon} ${pk.name} 획득!`);
+        ov.remove(); state.paused = false; updateHud(); updateInspector();
+      });
+      document.body.appendChild(ov);
     }
     function gearCard(it, extra) {
       const R = RARITY.find(x => x.id === it.rarity);
@@ -1969,6 +2148,18 @@
       ov.id = 'ultWin';
       ov.style.cssText = 'position:fixed;inset:0;z-index:85;background:rgba(2,6,23,.92);display:flex;align-items:center;justify-content:center;padding:10px';
       const close = () => { ov.remove(); state.paused = false; updateHud(); updateInspector(); };
+      const slSection = () => {
+        const cost = slayerCost(), locked = state.round < SLAYER_MIN_ROUND;
+        const rows = SLAYERS.map(S => {
+          const ok = !locked && state.minerals >= cost && state.units.length < MAX_FREEFORM_UNITS;
+          return `<div style="display:flex;align-items:center;gap:8px;margin:6px 0;padding:6px;border-radius:12px;background:#020617;border:1px solid ${S.trim}">
+            <div style="font-size:22px;width:30px;text-align:center">${S.icon}</div>
+            <div style="flex:1;min-width:0"><div style="font-size:11px;font-weight:900;color:${S.trim}">${S.name}</div><div style="font-size:10px;color:#94a3b8"><b>${S.skill}</b> · ${S.desc}</div></div>
+            <button class="ub slb" data-sl="${S.id}" style="padding:8px 9px;font-size:11px" ${ok ? '' : 'disabled'}>${locked ? '🔒' : '💎' + cost}</button></div>`;
+        }).join('');
+        return `<div class="ur" style="--c:#fb7185;display:block"><div class="un">⚔️ 멸살 병기 <span style="color:#94a3b8">${SLAYER_MIN_ROUND}라운드부터 · 소환할수록 비용 증가</span></div>
+          <div class="ud">고라운드 몬스터도 한 번에 쓸어버리는 다중 스킬 병기. 라운드가 올라도 피해가 몬스터 체력에 맞춰 함께 강해집니다.</div>${rows}</div>`;
+      };
       let imSel = [];
       const imSection = () => {
         const cand = state.units.filter(x => x.ultimate && !x.immortal && x.elem !== 'final');
@@ -2025,7 +2216,7 @@
         </style>
         <div class="uw"><h3>🌟 최강 도감</h3>
           <div class="us">5라운드마다 떨어지는 속성 몬스터를 처치하면 그 속성의 파편을 얻어요.<br>제한 시간의 절반 안에 처치하면 파편 2개!<br><b style="color:#fca5a5">⚠ 파편은 다음 판으로 넘어가면 절반만 남아요.</b></div>
-          ${rows}${fRow}${imSection()}<button class="cl" id="ultClose">닫기</button></div>`;
+          ${rows}${fRow}${imSection()}${slSection()}<button class="cl" id="ultClose">닫기</button></div>`;
         ov.querySelectorAll('.ub[data-k]:not([disabled])').forEach(b => b.addEventListener('click', () => {
           const k = b.dataset.k;
           let ok;
@@ -2040,6 +2231,7 @@
           if (i >= 0) imSel.splice(i, 1); else { if (imSel.length >= 2) imSel.shift(); imSel.push(id); }
           render();
         }));
+        ov.querySelectorAll('.slb:not([disabled])').forEach(b => b.addEventListener('click', () => { if (craftSlayer(SLAYERS.find(x => x.id === b.dataset.sl))) close(); else render(); }));
         const fb = ov.querySelector('#imFuse');
         if (fb) fb.addEventListener('click', () => { const [a, b2] = imSel.map(Number); if (fuseImmortal(a, b2)) { imSel = []; close(); } else render(); });
       };
@@ -2048,7 +2240,7 @@
     }
 
     // ---- 소환 카드 창: 카드 3장 중 1장 선택 + 보장 게이지 ----------------------
-    const PITY_MAX = 8;
+    const PITY_MAX = 12;
     const TIER_COLOR = { low: '#94a3b8', mid: '#4ade80', high: '#38bdf8', top: '#c084fc', hidden: '#fbbf24' };
     const TIER_LABEL = { low: '하급', mid: '중급', high: '고급', top: '최고급', hidden: '히든' };
 
@@ -2073,6 +2265,8 @@
         return;
       }
       state.minerals -= cost;
+      if (state.freeDraws > 0) state.freeDraws--;
+      state.drawCount = (state.drawCount || 0) + 1;
       state.pity = state.pity || 0;
       const guaranteed = state.pity >= PITY_MAX;
 
@@ -2174,7 +2368,7 @@
         showToast('가스가 부족합니다 (필요: ⛽ 1)');
         return;
       }
-      if (state.units[idx].ultimate) { showToast('최강 유닛은 등급 재설정을 할 수 없습니다.'); return; }
+      if (state.units[idx].ultimate || state.units[idx].slayer) { showToast('최강 유닛은 등급 재설정을 할 수 없습니다.'); return; }
       state.gas -= 1;
       const old = state.units[idx];
       const tierId = rollTierId();
@@ -2400,7 +2594,7 @@
         return;
       }
       state.mp -= cost;
-      const apMult = 1 + state.spLevels.ap * 0.10;
+      const apMult = (1 + state.spLevels.ap * 0.10) * (1 + state.perk.skill / 100);
 
       if (tier === 1) {
         const dmg = Math.round((135 + state.round * 30) * apMult);
@@ -2809,8 +3003,8 @@
 
       const frostSlow = state.enemies.filter(e => e.isBoss && e.dtype === 'frost' && !(e.falling > 0));
       const rune = getRune();
-      const asMult = 1 + state.spLevels.as * 0.05 + rune.spd / 100;
-      const criChance = Math.min(0.95, 0.08 + state.spLevels.cri * 0.02 + rune.cri / 100);
+      const asMult = 1 + state.spLevels.as * 0.05 + rune.spd / 100 + state.perk.aspd / 100;
+      const criChance = Math.min(0.95, 0.08 + state.spLevels.cri * 0.02 + rune.cri / 100 + state.perk.cri / 100);
       const cdMult = 1.6 + state.spLevels.cd * 0.12 + rune.cd / 100;
       const mcCount = 1 + state.spLevels.mc;
 
@@ -2823,12 +3017,16 @@
         if (u.skillFlash > 0) u.skillFlash = Math.max(0, u.skillFlash - simDt);
         if (u.manualSkillCd > 0) u.manualSkillCd = Math.max(0, u.manualSkillCd - simDt);
 
+        if (u.slayer) {
+          u.slCd -= simDt;
+          if (u.slCd <= 0) { const S = SLAYERS.find(x => x.id === u.slId); u.slCd = slayerCast(u) ? S.cd : 0.5; }
+        }
         if (u.ultimate) {
           u.ultCd = (u.ultCd === undefined ? 4 : u.ultCd) - simDt;
           if (u.ultCd <= 0) {
             const els = u.immortal ? [u.elem, u.elem2] : [u.elem];
             const reach = u.elem === 'final' ? 9999 : (u.immortal ? 330 : 270);
-            const hit = state.enemies.filter(en => en.falling <= 0 && Math.hypot(en.x - u.x, en.y - u.y) <= reach);
+            const hit = state.enemies.filter(en => !(en.falling > 0) && Math.hypot(en.x - u.x, en.y - u.y) <= reach);
             if (hit.length) {
               u.ultCd = u.elem === 'final' ? 5 : (u.immortal ? 5 : 6.5);
               const dmg = Math.round(getUnitDamage(u) * (u.elem === 'final' ? 7 : (u.immortal ? 5.5 : 4.5)));
@@ -2896,13 +3094,19 @@
           if (u.splash > 0) {
             for (const en of state.enemies.slice()) {
               if (Math.hypot(en.x - target.x, en.y - target.y) <= u.splash) {
-                damageEnemy(en, dmg, isCrit && en === target);
+                damageEnemy(en, dmg, isCrit && en === target, 0, u.trim);
               }
             }
           } else {
-            damageEnemy(target, dmg, isCrit);
+            damageEnemy(target, dmg, isCrit, 0, u.trim);
           }
         }
+      }
+
+      for (let i = state.sparks.length - 1; i >= 0; i--) {
+        const sp = state.sparks[i];
+        sp.life -= simDt; sp.x += sp.vx * simDt; sp.y += sp.vy * simDt; sp.vx *= 0.9; sp.vy *= 0.9;
+        if (sp.life <= 0) state.sparks.splice(i, 1);
       }
 
       for (let i = state.projectiles.length - 1; i >= 0; i--) {
@@ -3004,6 +3208,7 @@
           showToast(`🎉 [${diff.name}] ${state.round}R 구간 달성! +${rewardSp.toLocaleString()} SP (무한 누적)`);
         }
 
+        if (state.round % 10 === 0 && state.running) setTimeout(openPerkWindow, 400);
         if (state.round % 10 === 0) {
           const bonusMin = 2 + Math.floor(state.round / 20);
           const roundSp = Math.round(diff.coef * 0.45);
@@ -3301,11 +3506,17 @@
         ctx.restore();
       }
 
-      ctx.font = '900 11px Inter, sans-serif';
+      for (const sp of state.sparks) {
+        ctx.globalAlpha = Math.max(0, sp.life / sp.max);
+        ctx.fillStyle = sp.c;
+        ctx.fillRect(sp.x - sp.s / 2, sp.y - sp.s / 2, sp.s, sp.s);
+      }
+      ctx.globalAlpha = 1;
       ctx.textAlign = 'center';
       for (const ft of state.floatTexts) {
+        ctx.font = `900 ${ft.size || 11}px Inter, sans-serif`;
         ctx.save();
-        ctx.globalAlpha = Math.max(0, ft.life / 0.65);
+        ctx.globalAlpha = Math.min(1, Math.max(0, ft.life / 0.5));
         ctx.fillStyle = '#0f172a';
         ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
         ctx.fillStyle = ft.color;
@@ -3539,7 +3750,7 @@
     }
 
     function drawFreeformUnit(u) {
-      const r = u.ultimate ? (u.elem === 'final' ? 25 : (u.immortal ? 23 : 21)) : (u.tierId === 'hidden' ? 16 : (u.tierId === 'top' ? 14.5 : 13));
+      const r = (u.ultimate || u.slayer) ? (u.elem === 'final' ? 25 : (u.immortal ? 23 : 21)) : (u.tierId === 'hidden' ? 16 : (u.tierId === 'top' ? 14.5 : 13));
       const kick = u.recoil * 3.5;
       const ux = u.x - Math.cos(u.angle) * kick;
       const uy = u.y - Math.sin(u.angle) * kick;
@@ -3550,7 +3761,7 @@
       ctx.ellipse(u.x + 6, u.y + 7, r * 1.15, r * 0.58, 0.35, 0, Math.PI * 2);
       ctx.fill();
 
-      if (u.ultimate) {                       // 최강 유닛: 맥동하는 오라 + 공전하는 불꽃 + 왕관
+      if (u.ultimate || u.slayer) {                       // 최강 유닛: 맥동하는 오라 + 공전하는 불꽃 + 왕관
         const tt = performance.now() / 1000;
         const col = u.elem === 'final' ? '#fde047' : u.trim;
         const rgb = hexToRgb(col);
@@ -3626,7 +3837,7 @@
       ctx.font = '800 9px Inter, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = u.tierColor;
-      ctx.fillText(u.ultimate ? u.name : u.tierName, ux, uy - r - (u.ultimate ? 22 : 5));
+      ctx.fillText((u.ultimate || u.slayer) ? u.name : u.tierName, ux, uy - r - ((u.ultimate || u.slayer) ? 22 : 5));
 
       if (u.hurtFlash > 0) {
         ctx.fillStyle = `rgba(239, 68, 68, ${Math.min(0.5, u.hurtFlash * 3)})`;
@@ -4018,6 +4229,9 @@
         saveProgression();
       }
       state.effects = [];
+      state.sparks = [];
+      state.perk = { atk: 0, aspd: 0, cri: 0, hp: 0, skill: 0 };
+      state.freeDraws = 0; state.drawCount = 0; state.slayerBuilt = 0; state.evt = null;
       state.floatTexts = [];
 
       document.getElementById('titleScreen').classList.add('hidden');
