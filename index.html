@@ -763,16 +763,19 @@
     }
 
     // ---- 최강 유닛 (낙하 몬스터 파편으로 제작) ------------------------------------
-    const ELEM_KEYS = ['fire', 'ice', 'thunder', 'water', 'wind'];
+    const ELEM_KEYS = ['fire', 'ice', 'thunder', 'water', 'wind', 'light', 'dark', 'earth'];
     const ELEMS = {
       fire:    { name: '불',   icon: '🔥', color: '#f97316' },
       ice:     { name: '얼음', icon: '❄️', color: '#7dd3fc' },
       thunder: { name: '번개', icon: '⚡', color: '#facc15' },
       water:   { name: '물',   icon: '💧', color: '#38bdf8' },
-      wind:    { name: '바람', icon: '🌪️', color: '#86efac' }
+      wind:    { name: '바람', icon: '🌪️', color: '#86efac' },
+      light:   { name: '빛',   icon: '✨', color: '#fef08a' },
+      dark:    { name: '암흑', icon: '🌑', color: '#a78bfa' },
+      earth:   { name: '대지', icon: '🪨', color: '#d6a35c' }
     };
     const SHARDS_NEED = 6;      // 속성 최강 유닛 1기당 파편
-    const FINAL_NEED = 4;       // 최종 유닛: 속성별 파편
+    const FINAL_NEED = 3;       // 최종 유닛: 속성별 파편
     const SHARD_CARRY = 0.5;    // 다음 판으로 넘어갈 때 남는 비율
     function mkUlt(id, elem, name, actionType, label, skillName, skillDesc, sprite, atk, range, cd, splash, race) {
       return {
@@ -787,7 +790,10 @@
       ice:     mkUlt('ult_ice',     'ice',     '빙결의 여제 글라시아','frost',     '냉기 파동',   '절대영도 영역', '화면 속 적을 얼려 둔화',        'orb',        1400, 230, 0.32, 70, 'holy'),
       thunder: mkUlt('ult_thunder', 'thunder', '뇌신 볼테라',          'lightning', '연쇄 전격',   '천둥의 심판',   '번개가 적 사이를 연쇄',         'titan',      1450, 240, 0.28, 60, 'mech'),
       water:   mkUlt('ult_water',   'water',   '심해의 군주 아쿠아르','orbital',   '궤도 폭격',   '해일 강타',     '거대한 물기둥이 적을 강타',     'giant',      1500, 250, 0.40, 80, 'holy'),
-      wind:    mkUlt('ult_wind',    'wind',    '폭풍의 검성 제피르',  'slash',     '기운 검기',   '태풍 참격',     '회오리 검기로 적을 일섬',       'blader',     1400, 200, 0.24, 66, 'holy')
+      wind:    mkUlt('ult_wind',    'wind',    '폭풍의 검성 제피르',  'slash',     '기운 검기',   '태풍 참격',     '회오리 검기로 적을 일섬',       'blader',     1400, 200, 0.24, 66, 'holy'),
+      light:   mkUlt('ult_light',   'light',   '찬란한 성광 루미나',  'plasma',    '성광 구체',   '축복의 섬광',   '적을 태우고 아군 체력을 회복',  'orb',        1350, 240, 0.30, 72, 'holy'),
+      dark:    mkUlt('ult_dark',    'dark',    '암흑의 군왕 녹티스',  'slash',     '그림자 참격', '심연의 일격',   '방어력을 절반 무시하는 암흑 폭발','wyrm',      1550, 215, 0.30, 68, 'beast'),
+      earth:   mkUlt('ult_earth',   'earth',   '대지의 수호신 가이아록','orbital',  '지진 강타',   '대지 붕괴',     '적을 기절시키는 지진',          'giant',      1500, 210, 0.38, 84, 'mech')
     };
     const ULT_FINAL = mkUlt('ult_final', 'final', '별빛 군주 아스트라', 'plasma', '플라즈마 구체', '별빛 대붕괴', '전장 전체를 휩쓰는 별빛', 'mothership', 3400, 300, 0.26, 90, 'mech');
     ULT_FINAL.codeNo = 950;
@@ -968,7 +974,7 @@
       spawnQueue: 0,
       pity: 0,
       zones: [],
-      shards: { fire: 0, ice: 0, thunder: 0, water: 0, wind: 0 },
+      shards: { fire: 0, ice: 0, thunder: 0, water: 0, wind: 0, light: 0, dark: 0, earth: 0 },
       keys: 1, dungeon: null,
       dropT0: 0,
       roundTotal: 0,
@@ -1405,11 +1411,11 @@
     function getEnemyStats(round) {
       const diff = getDiff();
       // 후반으로 갈수록 체력이 더 가파르게 + 10라운드마다 단계 상승
-      const baseHp = (45 + Math.pow(round, 1.58) * 16) * (1 + round * 0.012) * (1 + Math.floor(round / 10) * 0.06) * 1.35;
+      const baseHp = (45 + Math.pow(round, 1.58) * 16) * (1 + round * 0.012) * (1 + Math.floor(round / 10) * 0.06) * 1.35 * 1.5 * Math.pow(1.1, round / 5);
       const armor = (round > 160 ? 49 + Math.floor((round - 160) * 0.6) : Math.max(0, Math.floor((round - 20) * 0.35))) + (config.mode === 'tower' ? 15 : 0);
       const shield = round > 136 ? Math.floor(baseHp * 0.25) : 0;
 
-      let speed = 56 + Math.min(90, round * 0.30);
+      let speed = 60 + Math.min(100, round * 0.34);
       speed *= (1 + diff.spd);
       if (hasSub('DT')) speed *= 1.15;
       if (hasSub('RP')) speed *= 1.30;
@@ -1548,8 +1554,21 @@
 
     function damageUnit(u, dmg) {
       if (u.hp <= 0) return;
+      if (u.immortal && state.time < (u.invulnUntil || 0)) return;
       dmg = dmg * (1 - Math.min(0.6, eqSum(u, 'dr') / 100));
+      if (u.immortal) dmg *= 0.6;
       u.hp -= dmg;
+      if (u.immortal && u.hp <= 0) {
+        if ((u.reviveCd || 0) <= 0) {
+          u.hp = u.maxHp * 0.6; u.reviveCd = 12; u.invulnUntil = state.time + 3;
+          const dm = Math.round(getUnitDamage(u) * 6);
+          state.enemyShots.push({ kind: 'ring', x: u.x, y: u.y, r: 210, life: 0.7, max: 0.7, rgb: hexToRgb(u.trim) });
+          for (const en of state.enemies.slice()) if (en.falling <= 0 && Math.hypot(en.x - u.x, en.y - u.y) <= 210) damageEnemy(en, dm, true);
+          triggerScreenShake(7, 0.4);
+          showToast(`♾️ ${u.name} 불사의 부활!`);
+        } else { u.hp = 1; u.invulnUntil = state.time + 0.8; }
+        return;
+      }
       u.hurtFlash = 0.18;
       u.lastHit = state.time || 0;
       if (state.floatTexts.length < 24) state.floatTexts.push({ x: u.x, y: u.y - 20, text: `-${Math.round(dmg)}`, color: '#fb7185', life: 0.5 });
@@ -1592,7 +1611,7 @@
         }
         if (!pos) pos = { x: ir.x + ir.w / 2, y: ir.y + ir.h / 2 };
         list.push({
-          elem: elems[i % 5],
+          elem: elems[i % elems.length],
           x: pos.x, y: pos.y, isDropper: true, falling: 1.3, fallDelay: i * 0.55,
           hp, maxHp: hp, armor: Math.floor(st.armor * 0.7), speed: 26 + Math.min(20, r * 0.1), spdMul: 1,
           slowTimer: 0, hitFlash: 0, stagger: 0, pushCd: 0, pushBack: 0, age: 0, atkCd: 1.5,
@@ -1642,7 +1661,7 @@
           if (en.isDropper && en.elem) {
             const fast = (state.time - state.dropT0) < state.dropLimit / 2;
             const gain = fast ? 2 : 1;
-            state.shards[en.elem] += gain;
+            state.shards[en.elem] = (state.shards[en.elem] || 0) + gain;
             progression.shards = { ...state.shards };
             saveProgression();
             const E = ELEMS[en.elem];
@@ -1764,9 +1783,9 @@
     }
 
     const UNIT_BASE_HP = { low: 150, mid: 260, high: 420, top: 700, hidden: 1100 };
-    function enemyAtkDmg(round) { return (5 + round * 0.75) * 1.2; }
+    function enemyAtkDmg(round) { return (5 + round * 0.75) * 1.2 * 1.5 * Math.pow(1.06, round / 5); }
     function createUnitInstance(template, x, y) {
-      const hpMax = Math.round((UNIT_BASE_HP[template.tierId] || 150) * (1 + (state.round || 1) * 0.04) * (template.ultimate ? 3 : 1));
+      const hpMax = Math.round((UNIT_BASE_HP[template.tierId] || 150) * (1 + (state.round || 1) * 0.04) * (template.immortal ? 6 : (template.ultimate ? 3 : 1)));
       return {
         hp: hpMax,
         maxHp: hpMax,
@@ -1797,6 +1816,45 @@
       ELEM_KEYS.forEach(k => { if (state.shards[k] >= SHARDS_NEED) c++; });
       if (ELEM_KEYS.every(k => progression.ultCodex[k]) && ELEM_KEYS.every(k => state.shards[k] >= FINAL_NEED)) c++;
       return c;
+    }
+    const IM_PREFIX = { fire: '업화', ice: '설원', thunder: '뇌전', water: '심해', wind: '폭풍', light: '성광', dark: '암흑', earth: '대지' };
+    function imKey(a, b) { return ELEM_KEYS.indexOf(a) < ELEM_KEYS.indexOf(b) ? `im_${a}_${b}` : `im_${b}_${a}`; }
+    function mkImmortal(a, b) {
+      if (ELEM_KEYS.indexOf(a) > ELEM_KEYS.indexOf(b)) { const t = a; a = b; b = t; }
+      const A = ULT_UNITS[a], B = ULT_UNITS[b];
+      return {
+        id: imKey(a, b), codeNo: 960 + ELEM_KEYS.indexOf(a) * 10 + ELEM_KEYS.indexOf(b), tierId: 'hidden', tierIdx: 4, tierName: '불사', tierColor: '#f0abfc',
+        name: `${IM_PREFIX[a]}${IM_PREFIX[b]}의 불사자`, race: A.race, spriteKind: A.spriteKind,
+        actionType: A.actionType, actionLabel: `${A.actionLabel}+${B.actionLabel}`,
+        skillName: '불사의 심판', skillDesc: `${ELEMS[a].name}·${ELEMS[b].name} 힘을 동시에 폭발. 쓰러져도 되살아남`,
+        baseAtk: Math.round((A.baseAtk + B.baseAtk) * 0.9), range: Math.max(A.range, B.range) + 20, cd: Math.min(A.cd, B.cd) * 0.85,
+        splash: Math.max(A.splash, B.splash) + 14, hull: '#1c1917', trim: ELEMS[a].color, trim2: ELEMS[b].color,
+        ultimate: true, immortal: true, elem: a, elem2: b
+      };
+    }
+    const IM_COST = 25;
+    function fuseImmortal(uidA, uidB) {
+      const A = state.units.find(x => x.uid === uidA), B = state.units.find(x => x.uid === uidB);
+      if (!A || !B || A === B) return false;
+      if (state.minerals < IM_COST) { showToast(`합성에는 광물 💎 ${IM_COST}개가 필요합니다.`); return false; }
+      const tpl = mkImmortal(A.elem, B.elem);
+      for (const x of [A, B]) for (const sl of ['weapon', 'armor', 'acc']) if (x.eq && x.eq[sl]) x.eq[sl].eq = null;
+      state.units = state.units.filter(x => x !== A && x !== B);
+      state.minerals -= IM_COST;
+      const pos = findFreeformSpawnPosition();
+      const u = createUnitInstance(tpl, pos.x, pos.y);
+      u.ultCd = 2; u.reviveCd = 0;
+      state.units.push(u);
+      state.selectedUid = u.uid;
+      progression.ultCodex[tpl.id] = (progression.ultCodex[tpl.id] || 0) + 1;
+      saveProgression();
+      triggerScreenShake(10, 0.6);
+      sfx.fanfare();
+      state.effects.push({ kind: 'acid', x: pos.x, y: pos.y, r: 80, life: 0.7, maxLife: 0.7 });
+      state.enemyShots.push({ kind: 'ring', x: pos.x, y: pos.y, r: 160, life: 0.8, max: 0.8, rgb: hexToRgb(tpl.trim) });
+      showToast(`♾️ 불사 유닛 [${tpl.name}] 합성 성공!`);
+      updateHud(); updateInspector();
+      return true;
     }
     function craftUltimate(tpl, cost) {
       if (state.units.length >= MAX_FREEFORM_UNITS) { showToast(`배치 한도(${MAX_FREEFORM_UNITS}기)입니다. 먼저 정리하세요.`); return false; }
@@ -1911,6 +1969,23 @@
       ov.id = 'ultWin';
       ov.style.cssText = 'position:fixed;inset:0;z-index:85;background:rgba(2,6,23,.92);display:flex;align-items:center;justify-content:center;padding:10px';
       const close = () => { ov.remove(); state.paused = false; updateHud(); updateInspector(); };
+      let imSel = [];
+      const imSection = () => {
+        const cand = state.units.filter(x => x.ultimate && !x.immortal && x.elem !== 'final');
+        imSel = imSel.filter(id => cand.some(x => String(x.uid) === id));
+        const found = Object.keys(progression.ultCodex).filter(k => k.startsWith('im_')).length;
+        const total = ELEM_KEYS.length * (ELEM_KEYS.length - 1) / 2;
+        const chips = cand.length ? cand.map(x => `<button class="imu" data-u="${x.uid}" style="margin:3px;padding:7px 9px;border-radius:10px;font-size:11px;font-weight:900;border:1.5px solid ${imSel.includes(String(x.uid)) ? '#f0abfc' : '#334155'};background:${imSel.includes(String(x.uid)) ? '#581c87' : '#0f172a'};color:#fff">${ELEMS[x.elem].icon} ${x.name.split(' ')[0]}</button>`).join('') : '<div style="font-size:10px;color:#64748b">필드에 서로 다른 속성의 최강 유닛 2기를 만들면 합성할 수 있어요.</div>';
+        const sel = imSel.map(id => cand.find(x => String(x.uid) === id)).filter(Boolean);
+        const diff = sel.length === 2 && sel[0].elem !== sel[1].elem;
+        const prev = diff ? mkImmortal(sel[0].elem, sel[1].elem) : null;
+        const ok = diff && state.minerals >= IM_COST;
+        return `<div class="ur" style="--c:#f0abfc;display:block"><div class="un">♾️ 불사 합성 <span style="color:#94a3b8">불사 도감 ${found}/${total}</span></div>
+          <div class="ud">서로 다른 속성 최강 유닛 2기를 합성 → 쓰러져도 되살아나는 불사 유닛 (💎 ${IM_COST})<br>합쳐진 두 속성의 힘을 동시에 사용하고 능력치가 대폭 상승해요.</div>
+          <div>${chips}</div>
+          ${prev ? `<div style="font-size:11px;color:#f0abfc;font-weight:900;margin:4px 0">→ ${prev.name} (공격 ${prev.baseAtk})</div>` : (sel.length === 2 ? '<div style="font-size:11px;color:#fca5a5;margin:4px 0">서로 다른 속성을 골라주세요</div>' : '')}
+          <button class="ub" id="imFuse" style="width:100%;margin-top:4px" ${ok ? '' : 'disabled'}>${ok ? '합성하기' : (diff ? `💎 ${IM_COST} 필요` : '유닛 2기 선택')}</button></div>`;
+      };
       const render = () => {
         const rows = ELEM_KEYS.map(k => {
           const E = ELEMS[k], U = ULT_UNITS[k];
@@ -1928,8 +2003,8 @@
         const fRow = `<div class="ur" style="--c:#fde047">
             <div class="ui">🌌</div>
             <div class="um"><div class="un">${ULT_FINAL.name} ${progression.ultCodex.final ? '<span style="color:#fde047">✔ 도감 등록</span>' : ''}</div>
-              <div class="ud">조건: 속성 최강 5종을 모두 도감에 등록 + 속성별 파편 ${FINAL_NEED}개씩</div>
-              <div class="ug"><i style="width:${allReg ? 100 : ELEM_KEYS.filter(k => progression.ultCodex[k]).length * 20}%"></i><b>${allReg ? '도감 5/5 완료' : `도감 ${ELEM_KEYS.filter(k => progression.ultCodex[k]).length}/5`}</b></div></div>
+              <div class="ud">조건: 속성 최강 ${ELEM_KEYS.length}종을 모두 도감에 등록 + 속성별 파편 ${FINAL_NEED}개씩</div>
+              <div class="ug"><i style="width:${allReg ? 100 : ELEM_KEYS.filter(k => progression.ultCodex[k]).length / ELEM_KEYS.length * 100}%"></i><b>${allReg ? `도감 ${ELEM_KEYS.length}/${ELEM_KEYS.length} 완료` : `도감 ${ELEM_KEYS.filter(k => progression.ultCodex[k]).length}/${ELEM_KEYS.length}`}</b></div></div>
             <button class="ub" data-k="final" ${finalOk ? '' : 'disabled'}>${finalOk ? '제작' : '잠김'}</button></div>`;
         ov.innerHTML = `<style>
           #ultWin .uw{width:100%;max-width:400px;max-height:94vh;overflow:auto;border-radius:22px;background:linear-gradient(165deg,#1c1917,#0b1020);border:1px solid rgba(253,224,71,.55);padding:14px;color:#e2e8f0;box-shadow:0 10px 50px rgba(0,0,0,.7)}
@@ -1950,8 +2025,8 @@
         </style>
         <div class="uw"><h3>🌟 최강 도감</h3>
           <div class="us">5라운드마다 떨어지는 속성 몬스터를 처치하면 그 속성의 파편을 얻어요.<br>제한 시간의 절반 안에 처치하면 파편 2개!<br><b style="color:#fca5a5">⚠ 파편은 다음 판으로 넘어가면 절반만 남아요.</b></div>
-          ${rows}${fRow}<button class="cl" id="ultClose">닫기</button></div>`;
-        ov.querySelectorAll('.ub:not([disabled])').forEach(b => b.addEventListener('click', () => {
+          ${rows}${fRow}${imSection()}<button class="cl" id="ultClose">닫기</button></div>`;
+        ov.querySelectorAll('.ub[data-k]:not([disabled])').forEach(b => b.addEventListener('click', () => {
           const k = b.dataset.k;
           let ok;
           if (k === 'final') { const cost = {}; ELEM_KEYS.forEach(e => cost[e] = FINAL_NEED); ok = craftUltimate(ULT_FINAL, cost); }
@@ -1959,6 +2034,14 @@
           if (ok) close(); else render();
         }));
         ov.querySelector('#ultClose').addEventListener('click', close);
+        ov.querySelectorAll('.imu').forEach(b => b.addEventListener('click', () => {
+          const id = b.dataset.u;
+          const i = imSel.indexOf(id);
+          if (i >= 0) imSel.splice(i, 1); else { if (imSel.length >= 2) imSel.shift(); imSel.push(id); }
+          render();
+        }));
+        const fb = ov.querySelector('#imFuse');
+        if (fb) fb.addEventListener('click', () => { const [a, b2] = imSel.map(Number); if (fuseImmortal(a, b2)) { imSel = []; close(); } else render(); });
       };
       render();
       document.body.appendChild(ov);
@@ -2734,6 +2817,7 @@
       for (const u of state.units.slice()) {
         if (u.hp <= 0) continue;
         if (u.hurtFlash > 0) u.hurtFlash -= simDt;
+        if (u.immortal) { if (u.reviveCd > 0) u.reviveCd -= simDt; if (u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.03 * simDt); }
         if (u.hp < u.maxHp && state.time - u.lastHit > 3) u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.015 * simDt);
         if (u.recoil > 0) u.recoil = Math.max(0, u.recoil - simDt * 5.5);
         if (u.skillFlash > 0) u.skillFlash = Math.max(0, u.skillFlash - simDt);
@@ -2742,16 +2826,19 @@
         if (u.ultimate) {
           u.ultCd = (u.ultCd === undefined ? 4 : u.ultCd) - simDt;
           if (u.ultCd <= 0) {
-            const reach = u.elem === 'final' ? 9999 : 270;
+            const els = u.immortal ? [u.elem, u.elem2] : [u.elem];
+            const reach = u.elem === 'final' ? 9999 : (u.immortal ? 330 : 270);
             const hit = state.enemies.filter(en => en.falling <= 0 && Math.hypot(en.x - u.x, en.y - u.y) <= reach);
             if (hit.length) {
-              u.ultCd = u.elem === 'final' ? 5 : 6.5;
-              const dmg = Math.round(getUnitDamage(u) * (u.elem === 'final' ? 7 : 4.5));
+              u.ultCd = u.elem === 'final' ? 5 : (u.immortal ? 5 : 6.5);
+              const dmg = Math.round(getUnitDamage(u) * (u.elem === 'final' ? 7 : (u.immortal ? 5.5 : 4.5)));
+              if (els.includes('light')) for (const a of state.units) a.hp = Math.min(a.maxHp, a.hp + a.maxHp * 0.07);
               u.skillFlash = 0.6; u.recoil = 1;
               state.enemyShots.push({ kind: 'ring', x: u.x, y: u.y, r: Math.min(reach, 280), life: 0.7, max: 0.7, rgb: hexToRgb(u.trim) });
               for (const en of hit) {
-                damageEnemy(en, dmg, true);
-                if (u.elem === 'ice') en.slowTimer = Math.max(en.slowTimer, 2.5);
+                damageEnemy(en, dmg, true, els.includes('dark') ? 0.5 : 0);
+                if (els.includes('ice')) en.slowTimer = Math.max(en.slowTimer, 2.5);
+                if (els.includes('earth') && !en.isBoss) en.stagger = Math.max(en.stagger, 1.4);
               }
               triggerScreenShake(5, 0.3);
               sfx.blast();
@@ -3452,7 +3539,7 @@
     }
 
     function drawFreeformUnit(u) {
-      const r = u.ultimate ? (u.elem === 'final' ? 25 : 21) : (u.tierId === 'hidden' ? 16 : (u.tierId === 'top' ? 14.5 : 13));
+      const r = u.ultimate ? (u.elem === 'final' ? 25 : (u.immortal ? 23 : 21)) : (u.tierId === 'hidden' ? 16 : (u.tierId === 'top' ? 14.5 : 13));
       const kick = u.recoil * 3.5;
       const ux = u.x - Math.cos(u.angle) * kick;
       const uy = u.y - Math.sin(u.angle) * kick;
@@ -3477,6 +3564,16 @@
         ctx.setLineDash([6, 5]);
         ctx.beginPath(); ctx.arc(ux, uy, r + 9, tt, tt + Math.PI * 2); ctx.stroke();
         ctx.setLineDash([]);
+        if (u.immortal) {
+          const rgb2 = hexToRgb(u.trim2);
+          ctx.strokeStyle = `rgba(${rgb2}, 0.95)`; ctx.lineWidth = 2.5;
+          ctx.setLineDash([3, 6]);
+          ctx.beginPath(); ctx.arc(ux, uy, r + 17, -tt * 1.3, -tt * 1.3 + Math.PI * 2); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = `rgba(${rgb2}, 0.6)`;
+          for (let i = 0; i < 3; i++) { const a = -tt * 2.2 + i * 2.094; ctx.beginPath(); ctx.arc(ux + Math.cos(a) * (r + 22), uy + Math.sin(a) * (r + 22), 4, 0, Math.PI * 2); ctx.fill(); }
+          if ((u.invulnUntil || 0) > state.time) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(ux, uy, r + 5, 0, Math.PI * 2); ctx.stroke(); }
+        }
         for (let i = 0; i < (u.elem === 'final' ? 7 : 4); i++) {
           const a = tt * 1.8 + (i / (u.elem === 'final' ? 7 : 4)) * Math.PI * 2;
           ctx.fillStyle = col;
