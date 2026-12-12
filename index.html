@@ -140,6 +140,7 @@
           고행 0
         </button>
         <button id="openUltBtn" class="px-1.5 py-0 rounded bg-amber-500/25 border border-amber-300/70 text-[9.5px] font-black text-amber-200 active:scale-95 whitespace-nowrap">🌟 최강 0</button>
+        <button id="openDgBtn" class="px-1.5 py-0 rounded bg-emerald-600/30 border border-emerald-300/60 text-[9.5px] font-black text-emerald-200 active:scale-95 whitespace-nowrap">🏰 던전 🗝1</button>
         <button id="openCodexBtn" class="px-1.5 py-0 rounded bg-indigo-600/35 border border-indigo-400/60 text-[9.5px] font-black text-indigo-200 active:scale-95 whitespace-nowrap">
           도감(200)
         </button>
@@ -184,6 +185,7 @@
         </div>
       </div>
       <div class="flex items-center gap-1 shrink-0">
+        <button id="equipBtn" class="hidden px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-500 active:scale-95 text-white text-[10px] font-black shrink-0 whitespace-nowrap">🎒장비</button>
         <button id="unitSkillBtn" class="hidden px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 text-[10px] font-black shrink-0 whitespace-nowrap">
           ⚡액션발동
         </button>
@@ -703,6 +705,63 @@
       }
     });
 
+    // ---- 장비 / 던전 데이터 ----------------------------------------------------
+    const RARITY = [
+      { id: 'common', name: '일반', color: '#94a3b8', mul: 1,   w: 58 },
+      { id: 'rare',   name: '희귀', color: '#38bdf8', mul: 1.8, w: 29 },
+      { id: 'epic',   name: '영웅', color: '#c084fc', mul: 3,   w: 10 },
+      { id: 'legend', name: '전설', color: '#fbbf24', mul: 5,   w: 3 }
+    ];
+    const GEAR_SLOTS = {
+      weapon: { name: '무기',     icon: '⚔️', names: ['장검', '장창', '장궁', '마법지팡이', '전투도끼'] },
+      armor:  { name: '갑옷',     icon: '🛡️', names: ['강철 갑옷', '수호 흉갑', '마력 로브', '철벽 방패'] },
+      acc:    { name: '악세사리', icon: '💍', names: ['힘의 반지', '질풍 목걸이', '행운 부적', '별빛 귀걸이'] }
+    };
+    const RARITY_ADJ = { common: '낡은', rare: '단련된', epic: '영웅의', legend: '별빛의' };
+    const DUNGEONS = [
+      { id: 'slime',  name: '슬라임 동굴',   icon: '🟢', color: '#4ade80', hpMul: 10, desc: '보스가 4초마다 졸개 슬라임을 불러냅니다', boost: 0 },
+      { id: 'golem',  name: '바위 골렘 광산', icon: '🗿', color: '#a8a29e', hpMul: 20, desc: '방어력이 매우 높고 광역 강타가 강력합니다', boost: 1 },
+      { id: 'swarm',  name: '독충 둥지',     icon: '🕷️', color: '#a3e635', hpMul: 0,  desc: '수십 마리 독충 무리를 모두 처치해야 합니다', boost: 1 },
+      { id: 'frost',  name: '얼음 성채',     icon: '🧊', color: '#7dd3fc', hpMul: 17, desc: '주기적으로 무적 방벽을 치고, 주변 유닛의 공격이 느려집니다', boost: 2 },
+      { id: 'dragon', name: '화룡 둥지',     icon: '🐲', color: '#f97316', hpMul: 26, desc: '불꽃 강타와 화염탄이 쉴 새 없이 날아옵니다', boost: 3 }
+    ];
+    function rollRarity(boost) {
+      const ws = RARITY.map((r, i) => r.w * (i === 0 ? Math.max(0.2, 1 - boost * 0.18) : 1 + boost * 0.5 * i));
+      const tot = ws.reduce((a, b) => a + b, 0);
+      let x = Math.random() * tot;
+      for (let i = 0; i < ws.length; i++) { x -= ws[i]; if (x <= 0) return i; }
+      return 0;
+    }
+    function makeGear(slot, rIdx, level) {
+      const R = RARITY[rIdx], lf = 1 + (level - 1) * 0.15, j = () => 0.9 + Math.random() * 0.2;
+      const names = GEAR_SLOTS[slot].names;
+      const it = {
+        id: 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        slot, rarity: R.id, lv: level,
+        name: `${RARITY_ADJ[R.id]} ${names[Math.floor(Math.random() * names.length)]}`,
+        atk: 0, hp: 0, dr: 0, aspd: 0, rng: 0, eq: null
+      };
+      if (slot === 'weapon') it.atk = Math.round(10 * R.mul * lf * j());
+      if (slot === 'armor')  { it.hp = Math.round(14 * R.mul * lf * j()); it.dr = Math.min(35, Math.round(3 * R.mul * lf * j())); }
+      if (slot === 'acc')    { it.aspd = Math.round(6 * R.mul * lf * j()); it.rng = Math.round(4 * R.mul * j()); }
+      return it;
+    }
+    function gearDesc(it) {
+      const a = [];
+      if (it.atk) a.push(`공격 +${it.atk}%`);
+      if (it.hp) a.push(`체력 +${it.hp}%`);
+      if (it.dr) a.push(`피해감소 ${it.dr}%`);
+      if (it.aspd) a.push(`공속 +${it.aspd}%`);
+      if (it.rng) a.push(`사거리 +${it.rng}`);
+      return a.join(' · ');
+    }
+    function eqSum(u, key) {
+      if (!u || !u.eq) return 0;
+      let t = 0;
+      for (const sl of ['weapon', 'armor', 'acc']) if (u.eq[sl]) t += u.eq[sl][key] || 0;
+      return t;
+    }
+
     // ---- 최강 유닛 (낙하 몬스터 파편으로 제작) ------------------------------------
     const ELEM_KEYS = ['fire', 'ice', 'thunder', 'water', 'wind'];
     const ELEMS = {
@@ -854,7 +913,9 @@
             runeLevels: parsed.runeLevels && typeof parsed.runeLevels === 'object' ? parsed.runeLevels : {},
             endlessUnlocked: Boolean(parsed.endlessUnlocked),
             shards: parsed.shards && typeof parsed.shards === 'object' ? parsed.shards : {},
-            ultCodex: parsed.ultCodex && typeof parsed.ultCodex === 'object' ? parsed.ultCodex : {}
+            ultCodex: parsed.ultCodex && typeof parsed.ultCodex === 'object' ? parsed.ultCodex : {},
+            dungeonClears: parsed.dungeonClears && typeof parsed.dungeonClears === 'object' ? parsed.dungeonClears : {},
+            inventory: Array.isArray(parsed.inventory) ? parsed.inventory.slice(0, 80).map(it => ({ ...it, eq: null })) : []
           };
         }
       } catch (e) {}
@@ -865,7 +926,9 @@
         runeLevels: {},
         endlessUnlocked: false,
         shards: {},
-        ultCodex: {}
+        ultCodex: {},
+        dungeonClears: {},
+        inventory: []
       };
     }
 
@@ -906,6 +969,7 @@
       pity: 0,
       zones: [],
       shards: { fire: 0, ice: 0, thunder: 0, water: 0, wind: 0 },
+      keys: 1, dungeon: null,
       dropT0: 0,
       roundTotal: 0,
       spawnInterval: 0.52,
@@ -1341,7 +1405,7 @@
     function getEnemyStats(round) {
       const diff = getDiff();
       // 후반으로 갈수록 체력이 더 가파르게 + 10라운드마다 단계 상승
-      const baseHp = (45 + Math.pow(round, 1.58) * 16) * (1 + round * 0.012) * (1 + Math.floor(round / 10) * 0.06);
+      const baseHp = (45 + Math.pow(round, 1.58) * 16) * (1 + round * 0.012) * (1 + Math.floor(round / 10) * 0.06) * 1.35;
       const armor = (round > 160 ? 49 + Math.floor((round - 160) * 0.6) : Math.max(0, Math.floor((round - 20) * 0.35))) + (config.mode === 'tower' ? 15 : 0);
       const shield = round > 136 ? Math.floor(baseHp * 0.25) : 0;
 
@@ -1404,7 +1468,7 @@
         wpIdx,
         segT,
         lat: g > 1 ? (k - (g - 1) / 2) * Math.max(6, arena.trackBand * 0.26) : 0,
-        attacker: state.round >= 6 && Math.random() < Math.min(0.3, 0.1 + state.round * 0.002),
+        attacker: state.round >= 4 && Math.random() < Math.min(0.35, 0.12 + state.round * 0.0025),
         atkCd: 1 + Math.random(),
         hp: stats.maxHp,
         maxHp: stats.maxHp,
@@ -1430,7 +1494,7 @@
         }
         if (!MAP_SHAPES[id]) id = 'square';
         if (id !== arena.shapeId || r === 1) {
-          state.enemies = [];
+          state.enemies = state.enemies.filter(e => e.isDungeon);
           arena.shapeId = id;
           computeArenaGeometry(arena.w, arena.h);
           rebuildStoneFloorCache();
@@ -1459,6 +1523,8 @@
       state.roundTimer = dur;
       state.dropLimit = 0;
       if (r % 5 === 0 && config.mode !== 'tower') {
+        state.keys += 1;
+        showToast('🗝️ 던전 열쇠 +1 (🏰 던전 버튼)');
         spawnDroppers(r);
         const t = Math.max(dur, state.dropLimit);
         state.maxRoundTimer = t;
@@ -1477,11 +1543,12 @@
       const ascRed = Math.max(0.03, 1 - state.ascension * 0.055);
       const towerRed = config.mode === 'tower' ? 0.02 : 1.0;
 
-      return Math.max(1, Math.round(u.baseAtk * adBonus * enhBonus * diff.dmgTaken * ascRed * towerRed));
+      return Math.max(1, Math.round(u.baseAtk * adBonus * enhBonus * diff.dmgTaken * ascRed * towerRed * (1 + eqSum(u, 'atk') / 100)));
     }
 
     function damageUnit(u, dmg) {
       if (u.hp <= 0) return;
+      dmg = dmg * (1 - Math.min(0.6, eqSum(u, 'dr') / 100));
       u.hp -= dmg;
       u.hurtFlash = 0.18;
       u.lastHit = state.time || 0;
@@ -1547,6 +1614,10 @@
 
     function damageEnemy(en, rawDmg, isCrit = false, armorPierce = 0) {
       if (en.falling > 0) return;
+      if (en.shield > 0) {
+        if (state.floatTexts.length < 22 && Math.random() < 0.2) state.floatTexts.push({ x: en.x, y: en.y - 28, text: '무적', color: '#bae6fd', life: 0.5 });
+        return;
+      }
       const effArmor = Math.max(0, en.armor * (1 - armorPierce));
       const armorMult = 100 / (100 + effArmor);
       const dmg = Math.max(1, Math.round(rawDmg * armorMult));
@@ -1693,12 +1764,14 @@
     }
 
     const UNIT_BASE_HP = { low: 150, mid: 260, high: 420, top: 700, hidden: 1100 };
-    function enemyAtkDmg(round) { return 5 + round * 0.75; }
+    function enemyAtkDmg(round) { return (5 + round * 0.75) * 1.2; }
     function createUnitInstance(template, x, y) {
       const hpMax = Math.round((UNIT_BASE_HP[template.tierId] || 150) * (1 + (state.round || 1) * 0.04) * (template.ultimate ? 3 : 1));
       return {
         hp: hpMax,
         maxHp: hpMax,
+        baseMaxHp: hpMax,
+        eq: { weapon: null, armor: null, acc: null },
         lastHit: -99,
         hurtFlash: 0,
         uid: Date.now() + Math.random(),
@@ -1744,6 +1817,91 @@
       triggerUnitActionSkill(u);
       showToast(`🌟 최강 유닛 [${tpl.name}] 탄생! 도감에 등록되었습니다.`);
       return true;
+    }
+    function gearCard(it, extra) {
+      const R = RARITY.find(x => x.id === it.rarity);
+      return `<div class="gi" style="border-color:${R.color}"><div style="flex:1;min-width:0"><b style="color:${R.color};font-size:12px">${GEAR_SLOTS[it.slot].icon} [${R.name}] ${it.name} <span style="color:#64748b;font-weight:700">Lv.${it.lv}</span></b><div style="font-size:10px;color:#94a3b8">${gearDesc(it)}</div></div>${extra || ''}</div>`;
+    }
+    const GEAR_CSS = `<style>.gwin{position:fixed;inset:0;z-index:85;background:rgba(2,6,23,.92);display:flex;align-items:center;justify-content:center;padding:10px}
+      .gbox{width:100%;max-width:400px;max-height:94vh;overflow:auto;border-radius:22px;background:linear-gradient(165deg,#0f1f1a,#0b1020);border:1px solid rgba(52,211,153,.5);padding:14px;color:#e2e8f0}
+      .gbox h3{margin:0;text-align:center;font-size:17px;font-weight:900;color:#6ee7b7}
+      .gi{display:flex;align-items:center;gap:8px;margin:6px 0;padding:8px;border-radius:12px;background:#0f172a;border:1.5px solid #334155}
+      .gb{padding:9px 11px;border-radius:11px;border:0;font-weight:900;font-size:12px;background:#10b981;color:#052e16;white-space:nowrap}
+      .gb:disabled{background:#1e293b;color:#64748b}
+      .gc{width:100%;margin-top:6px;padding:11px;border-radius:14px;border:1px solid #475569;background:#0f172a;color:#e2e8f0;font-weight:900}
+      .gs{display:flex;gap:6px;margin:8px 0}.gs button{flex:1;padding:8px 2px;border-radius:10px;border:1.5px solid #334155;background:#0f172a;color:#cbd5e1;font-size:11px;font-weight:900}
+      .gs button.on{border-color:#38bdf8;background:#0c4a6e;color:#fff}</style>`;
+    function openDungeonWindow() {
+      sfx.unlock();
+      if (document.getElementById('dgWin')) return;
+      state.paused = true;
+      const ov = document.createElement('div'); ov.id = 'dgWin'; ov.className = 'gwin';
+      const close = () => { ov.remove(); state.paused = false; updateHud(); updateInspector(); };
+      const render = () => {
+        const rows = DUNGEONS.map((D, i) => {
+          const cl = progression.dungeonClears[D.id] || 0, un = dungeonUnlocked(i);
+          const can = un && !state.dungeon && state.keys > 0 && state.units.length > 0;
+          return `<div class="gi" style="border-color:${un ? D.color : '#334155'};opacity:${un ? 1 : .55}"><div style="font-size:26px;width:34px;text-align:center">${un ? D.icon : '🔒'}</div>
+            <div style="flex:1;min-width:0"><b style="color:${D.color};font-size:12px">${D.name} <span style="color:#94a3b8;font-weight:700">클리어 ${cl}회 · 다음 Lv.${cl + 1}</span></b>
+            <div style="font-size:10px;color:#94a3b8">${D.desc}</div></div>
+            <button class="gb" data-i="${i}" ${can ? '' : 'disabled'}>${!un ? '잠김' : '입장'}</button></div>`;
+        }).join('');
+        ov.innerHTML = `${GEAR_CSS}<div class="gbox"><h3>🏰 던전</h3>
+          <div style="font-size:11px;text-align:center;color:#cbd5e1;margin:4px 0 8px;line-height:1.4">🗝️ 열쇠 ${state.keys}개 (5라운드마다 +1) · 제한시간 내 보스 처치 시 무기·갑옷·악세사리 획득<br>실패하면 라이프 -3 · 클리어할수록 다음 레벨은 더 강해지고 보상도 좋아집니다</div>
+          ${rows}<button class="gc" id="dgClose">닫기</button></div>`;
+        ov.querySelector('#dgClose').onclick = close;
+        ov.querySelectorAll('.gb').forEach(b => b.onclick = () => { if (startDungeon(+b.dataset.i)) close(); else render(); });
+      };
+      render();
+      document.body.appendChild(ov);
+    }
+    function openEquipWindow() {
+      sfx.unlock();
+      const u = state.units.find(x => x.uid === state.selectedUid);
+      if (!u || document.getElementById('eqWin')) return;
+      state.paused = true;
+      let slot = 'weapon';
+      const ov = document.createElement('div'); ov.id = 'eqWin'; ov.className = 'gwin';
+      const close = () => { ov.remove(); state.paused = false; updateHud(); updateInspector(); };
+      const applyHp = () => {
+        const ratio = u.maxHp > 0 ? u.hp / u.maxHp : 1;
+        u.maxHp = Math.round((u.baseMaxHp || u.maxHp) * (1 + eqSum(u, 'hp') / 100));
+        u.hp = Math.min(u.maxHp, Math.max(1, Math.round(u.maxHp * ratio)));
+      };
+      const ownerAlive = it => it.eq && state.units.some(x => x.uid === it.eq);
+      const render = () => {
+        const cur = u.eq[slot];
+        const tabs = ['weapon', 'armor', 'acc'].map(k => `<button data-s="${k}" class="${k === slot ? 'on' : ''}">${GEAR_SLOTS[k].icon} ${GEAR_SLOTS[k].name}${u.eq[k] ? ' ●' : ''}</button>`).join('');
+        const inv = progression.inventory.filter(it => it.slot === slot && it !== cur)
+          .sort((a, b) => RARITY.findIndex(r => r.id === b.rarity) - RARITY.findIndex(r => r.id === a.rarity) || b.lv - a.lv);
+        const list = inv.length ? inv.map(it => {
+          const used = ownerAlive(it);
+          return gearCard(it, `<button class="gb" data-id="${it.id}">${used ? '뺏어오기' : '착용'}</button>`);
+        }).join('') : '<div style="text-align:center;font-size:11px;color:#64748b;padding:12px">보유한 장비가 없습니다. 🏰 던전을 클리어해 획득하세요.</div>';
+        ov.innerHTML = `${GEAR_CSS}<div class="gbox"><h3>🎒 ${u.name} 장비</h3>
+          <div style="font-size:11px;text-align:center;color:#cbd5e1;margin:4px 0">공격 ${getUnitDamage(u)} · 체력 ${Math.round(u.hp)}/${u.maxHp} · 피해감소 ${Math.min(60, eqSum(u, 'dr'))}% · 공속 +${eqSum(u, 'aspd')}% · 사거리 +${eqSum(u, 'rng')}</div>
+          <div class="gs">${tabs}</div>
+          ${cur ? gearCard(cur, '<button class="gb" id="unEq" style="background:#f43f5e;color:#fff">해제</button>') : '<div style="text-align:center;font-size:11px;color:#94a3b8">착용 중인 장비 없음</div>'}
+          <div style="font-size:11px;font-weight:900;color:#94a3b8;margin-top:8px">보유 장비 (${progression.inventory.length}/80)</div>${list}
+          <button class="gc" id="eqClose">닫기</button></div>`;
+        ov.querySelector('#eqClose').onclick = close;
+        ov.querySelectorAll('.gs button').forEach(b => b.onclick = () => { slot = b.dataset.s; render(); });
+        const un = ov.querySelector('#unEq');
+        if (un) un.onclick = () => { cur.eq = null; u.eq[slot] = null; applyHp(); render(); };
+        ov.querySelectorAll('.gb[data-id]').forEach(b => b.onclick = () => {
+          const it = progression.inventory.find(x => x.id === b.dataset.id);
+          if (!it) return;
+          if (it.eq) {                                   // 다른 유닛에게서 회수
+            const o = state.units.find(x => x.uid === it.eq);
+            if (o) { o.eq[it.slot] = null; const keep = u; const hpFix = (x) => { const r = x.hp / Math.max(1, x.maxHp); x.maxHp = Math.round((x.baseMaxHp || x.maxHp) * (1 + eqSum(x, 'hp') / 100)); x.hp = Math.min(x.maxHp, Math.max(1, Math.round(x.maxHp * r))); }; hpFix(o); }
+          }
+          if (u.eq[slot]) u.eq[slot].eq = null;
+          it.eq = u.uid; u.eq[slot] = it;
+          applyHp(); saveProgression(); sfx.summon && sfx.summon(2); render();
+        });
+      };
+      render();
+      document.body.appendChild(ov);
     }
     function openUltWindow() {
       sfx.unlock();
@@ -2246,6 +2404,246 @@
       }
     }
 
+    // ---- 던전 ----------------------------------------------------------------
+    function dungeonById(id) { return DUNGEONS.find(d => d.id === id); }
+    function dungeonUnlocked(i) { return i === 0 || (progression.dungeonClears[DUNGEONS[i - 1].id] || 0) > 0; }
+    function teamDps() {
+      let dps = 0;
+      for (const u of state.units) dps += getUnitDamage(u) / Math.max(0.2, u.cd);
+      return dps;
+    }
+    function dungeonPos() {
+      const ir = arena.innerRect;
+      for (let t = 0; t < 60; t++) {
+        const x = ir.x + 50 + Math.random() * Math.max(10, ir.w - 100);
+        const y = ir.y + 50 + Math.random() * Math.max(10, ir.h - 100);
+        if (t < 40 && distToPath(x, y) < arena.trackBand / 2 + 20) continue;
+        return { x, y };
+      }
+      return { x: ir.x + ir.w / 2, y: ir.y + ir.h / 2 };
+    }
+    function mkDungeonEnt(o) {
+      return Object.assign({
+        isDungeon: true, falling: 0, fallDelay: 0, armor: 0, speed: 30, spdMul: 1,
+        slowTimer: 0, hitFlash: 0, stagger: 0, pushCd: 0, pushBack: 0, age: 0, atkCd: 1.5,
+        wpIdx: 0, segT: 0, lat: 0, wobPh: 0, wobHz: 0, shield: 0
+      }, o);
+    }
+    function startDungeon(idx) {
+      const D = DUNGEONS[idx];
+      if (state.dungeon) { showToast('이미 던전이 진행 중입니다.'); return false; }
+      if (!dungeonUnlocked(idx)) { showToast('이전 던전을 먼저 클리어하세요.'); return false; }
+      if (state.keys < 1) { showToast('🗝️ 열쇠가 없습니다. 5라운드마다 1개 지급됩니다.'); return false; }
+      if (!state.units.length) { showToast('유닛이 있어야 도전할 수 있습니다.'); return false; }
+      state.keys--;
+      const clears = progression.dungeonClears[D.id] || 0;
+      const L = clears + 1;
+      const st = getEnemyStats(Math.max(state.round, 5));
+      const lvMul = 1 + 0.5 * (L - 1);
+      const dg = { id: D.id, level: L, t: 0, t0: state.time, limit: 60, total: 0 };
+      const dps = Math.max(1, teamDps());
+      let totalHp = 0;
+      if (D.id === 'swarm') {
+        const n = Math.min(40, 24 + 2 * L);
+        const hp = Math.round(st.maxHp * 2.6 * lvMul);
+        for (let i = 0; i < n; i++) {
+          const pos = dungeonPos();
+          state.enemies.push(mkDungeonEnt({
+            x: pos.x, y: pos.y, hp, maxHp: hp, armor: Math.floor(st.armor * 0.6), speed: 38 + Math.random() * 14,
+            falling: 1.0, fallDelay: Math.random() * 1.8, minion: true, dtype: D.id, atkCd: 1 + Math.random(), r: 8
+          }));
+        }
+        totalHp = hp * n;
+        dg.swarm = true;
+      } else {
+        const hp = Math.round(st.maxHp * D.hpMul * lvMul);
+        const pos = dungeonPos();
+        state.enemies.push(mkDungeonEnt({
+          x: pos.x, y: pos.y, hp, maxHp: hp, armor: Math.floor(st.armor * (D.id === 'golem' ? 1.6 : 0.8)),
+          speed: D.id === 'golem' ? 20 : 28, falling: 1.3, isBoss: true, dtype: D.id, r: 30,
+          slamCd: 3, summonCd: 4, boltCd: 2.2, shieldCd: 7
+        }));
+        totalHp = hp;
+      }
+      const need = totalHp / Math.max(1, dps * 0.5);
+      dg.limit = Math.round(Math.max(45, Math.min(170, (40 + need * 0.8) * (D.id === 'frost' ? 1.4 : 1))));
+      state.dungeon = dg;
+      showToast(`${D.icon} ${D.name} Lv.${L} 입장! ${dg.limit}초 안에 처치 (실패 시 라이프 -3)`);
+      sfx.blast && sfx.blast();
+      updateHud();
+      return true;
+    }
+    function updateDungeon(en, dt) {
+      if (en.falling > 0) {
+        if (en.fallDelay > 0) { en.fallDelay -= dt; return; }
+        en.falling -= dt;
+        if (en.falling <= 0) {
+          en.falling = 0;
+          if (en.isBoss) {
+            triggerScreenShake(7, 0.4);
+            const R = 90;
+            state.enemyShots.push({ kind: 'ring', x: en.x, y: en.y, r: R, life: 0.5, max: 0.5 });
+            for (const u of state.units.slice()) if (Math.hypot(u.x - en.x, u.y - en.y) <= R) damageUnit(u, enemyAtkDmg(state.round) * 2);
+          }
+        }
+        return;
+      }
+      const tu = nearestUnit(en.x, en.y, 9999);
+      if (tu) {
+        const d = Math.hypot(tu.x - en.x, tu.y - en.y);
+        const stop = en.isBoss ? 46 : 16;
+        if (d > stop) {
+          const sp = en.speed * (en.slowTimer > 0 ? 0.55 : 1) * (en.stagger > 0 ? 0.6 : 1);
+          en.x += ((tu.x - en.x) / d) * sp * dt;
+          en.y += ((tu.y - en.y) / d) * sp * dt;
+        }
+      }
+      const base = enemyAtkDmg(Math.max(state.round, 5));
+      if (en.minion) {
+        en.atkCd -= dt;
+        if (en.atkCd <= 0) {
+          const t2 = nearestUnit(en.x, en.y, 24);
+          if (t2) { en.atkCd = 1.1; damageUnit(t2, base * 0.45); } else en.atkCd = 0.3;
+        }
+        return;
+      }
+      // 보스 패턴
+      if (en.shield > 0) en.shield -= dt;
+      const dragon = en.dtype === 'dragon', golem = en.dtype === 'golem', frost = en.dtype === 'frost', slime = en.dtype === 'slime';
+      en.slamCd -= dt;
+      if (en.slamCd <= 0) {
+        const R = golem ? 110 : 80;
+        const near = state.units.filter(u => Math.hypot(u.x - en.x, u.y - en.y) <= R);
+        en.slamCd = golem ? 3.8 : dragon ? 2.8 : 4;
+        if (near.length) {
+          state.enemyShots.push({ kind: 'ring', x: en.x, y: en.y, r: R, life: 0.45, max: 0.45 });
+          const mult = golem ? 2.2 : dragon ? 2.0 : 1.7;
+          for (const u of near) damageUnit(u, base * mult);
+          triggerScreenShake(4, 0.2);
+        }
+      }
+      if (dragon || frost) {
+        en.boltCd -= dt;
+        if (en.boltCd <= 0) {
+          en.boltCd = dragon ? 1.8 : 2.2;
+          const targets = state.units.slice().sort(() => Math.random() - 0.5).slice(0, dragon ? 3 : 2);
+          for (const u of targets) {
+            damageUnit(u, base * (dragon ? 1.6 : 1.2));
+            if (state.enemyShots.length < 60) state.enemyShots.push({ kind: 'bolt', x: en.x, y: en.y, tx: u.x, ty: u.y, life: 0.2, max: 0.2 });
+          }
+        }
+      }
+      if (frost) {
+        en.shieldCd -= dt;
+        if (en.shieldCd <= 0 && en.shield <= 0) { en.shield = 2.2; en.shieldCd = 8; showToast('🧊 보스가 무적 방벽을 쳤습니다! 잠시 공격이 막힙니다'); }
+      }
+      if (slime) {
+        en.summonCd -= dt;
+        const cnt = state.enemies.filter(e => e.isDungeon && e.minion).length;
+        if (en.summonCd <= 0 && cnt < 6) {
+          en.summonCd = 4;
+          const hp = Math.round(en.maxHp * 0.02);
+          for (let i = 0; i < 2; i++) {
+            state.enemies.push(mkDungeonEnt({ x: en.x + (i ? 14 : -14), y: en.y + 8, hp, maxHp: hp, armor: 0, speed: 44, minion: true, dtype: 'slime', atkCd: 1, r: 8 }));
+          }
+        }
+      }
+    }
+    function giveDungeonRewards(dg) {
+      const D = dungeonById(dg.id);
+      const items = [];
+      const n = 2 + (dg.level >= 5 ? 1 : 0);
+      const slots = ['weapon', 'armor', 'acc'];
+      for (let i = 0; i < n; i++) {
+        let ri = rollRarity(D.boost + Math.floor(dg.level / 3));
+        if (i === 0 && dg.level === 1 && ri < 1) ri = 1;       // 첫 클리어는 최소 희귀
+        items.push(makeGear(slots[Math.floor(Math.random() * 3)], ri, dg.level));
+      }
+      for (const it of items) progression.inventory.push(it);
+      if (progression.inventory.length > 80) {
+        const keep = progression.inventory.filter(it => it.eq === null || state.units.some(u => u.uid === it.eq));
+        let rest = progression.inventory.filter(it => !keep.includes(it)).sort((a, b) => RARITY.findIndex(r => r.id === b.rarity) - RARITY.findIndex(r => r.id === a.rarity));
+        progression.inventory = keep.concat(rest).slice(0, 80);
+      }
+      const gem = 4 + 2 * dg.level;
+      state.minerals += gem;
+      saveProgression();
+      return { items, gem };
+    }
+    function updateDungeonState() {
+      const dg = state.dungeon;
+      if (!dg) return;
+      const alive = state.enemies.filter(e => e.isDungeon);
+      const bossAlive = alive.some(e => e.isBoss);
+      const minions = alive.filter(e => e.minion).length;
+      const cleared = dg.swarm ? alive.length === 0 : !bossAlive;
+      if (cleared) {
+        state.enemies = state.enemies.filter(e => !e.isDungeon);
+        progression.dungeonClears[dg.id] = (progression.dungeonClears[dg.id] || 0) + 1;
+        const D = dungeonById(dg.id);
+        const r = giveDungeonRewards(dg);
+        state.dungeon = null;
+        showDungeonResult(true, D, dg, r);
+        updateHud();
+        return;
+      }
+      if (state.time - dg.t0 >= dg.limit) {
+        const D = dungeonById(dg.id);
+        state.enemies = state.enemies.filter(e => !e.isDungeon);
+        state.dungeon = null;
+        state.lives = Math.max(0, state.lives - 3);
+        showDungeonResult(false, D, dg, null);
+        updateHud();
+      }
+    }
+    function showDungeonResult(ok, D, dg, r) {
+      sfx.unlock();
+      const ov = document.createElement('div');
+      ov.style.cssText = 'position:fixed;inset:0;z-index:86;background:rgba(2,6,23,.88);display:flex;align-items:center;justify-content:center;padding:14px';
+      const list = ok ? r.items.map(it => { const R = RARITY.find(x => x.id === it.rarity); return `<div style="padding:7px 9px;margin:4px 0;border-radius:10px;border:1.5px solid ${R.color};background:#0f172a;text-align:left"><b style="color:${R.color};font-size:12px">${GEAR_SLOTS[it.slot].icon} [${R.name}] ${it.name}</b><div style="font-size:10px;color:#94a3b8">${gearDesc(it)}</div></div>`; }).join('') : '';
+      ov.innerHTML = `<div style="width:100%;max-width:340px;border-radius:20px;padding:16px;text-align:center;color:#e2e8f0;background:#0b1020;border:1.5px solid ${ok ? D.color : '#ef4444'}">
+        <div style="font-size:34px">${ok ? '🏆' : '💀'}</div>
+        <div style="font-weight:900;font-size:16px;color:${ok ? D.color : '#fca5a5'}">${D.icon} ${D.name} Lv.${dg.level} ${ok ? '클리어!' : '실패'}</div>
+        ${ok ? `<div style="font-size:11px;margin:6px 0">보상: 💎 +${r.gem} · 장비 ${r.items.length}개 획득</div>${list}<div style="font-size:10px;color:#94a3b8;margin-top:6px">유닛을 선택해 🎒 장비 버튼으로 착용하세요</div>` : `<div style="font-size:12px;margin:8px 0">시간 내에 처치하지 못해 라이프 -3</div>`}
+        <button style="margin-top:10px;width:100%;padding:11px;border-radius:12px;border:0;font-weight:900;background:#f59e0b;color:#1c1917">확인</button></div>`;
+      ov.querySelector('button').onclick = () => ov.remove();
+      document.body.appendChild(ov);
+    }
+    function drawDungeonEnt(en) {
+      if (en.falling > 0 && en.fallDelay > 0) return;
+      const D = dungeonById(en.dtype) || DUNGEONS[0];
+      const r = en.r || 10;
+      ctx.save();
+      if (en.falling > 0) {
+        const k = en.falling / 1.3;
+        ctx.strokeStyle = D.color; ctx.globalAlpha = 0.7;
+        ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(en.x, en.y, r + 6 + (1 - k) * 14, 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.translate(en.x, en.y - k * k * 260);
+      } else {
+        ctx.translate(en.x, en.y);
+        ctx.fillStyle = 'rgba(2,6,23,.5)';
+        ctx.beginPath(); ctx.ellipse(3, r * 0.5, r, r * 0.4, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.shadowColor = D.color; ctx.shadowBlur = en.isBoss ? 18 : 6;
+      ctx.fillStyle = en.hitFlash > 0 ? '#fff' : '#111827';
+      ctx.strokeStyle = D.color; ctx.lineWidth = en.isBoss ? 3.5 : 2;
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.font = `${Math.round(r * 1.2)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(D.icon, 0, 1);
+      if (en.shield > 0) {
+        ctx.strokeStyle = '#e0f2fe'; ctx.lineWidth = 3; ctx.globalAlpha = 0.5 + 0.4 * Math.sin(performance.now() / 70);
+        ctx.beginPath(); ctx.arc(0, 0, r + 8, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+      }
+      if (en.falling <= 0) {
+        const bw = en.isBoss ? 64 : 22, pct = Math.max(0, en.hp / en.maxHp);
+        ctx.fillStyle = '#090d16'; ctx.fillRect(-bw / 2, -r - 10, bw, en.isBoss ? 7 : 3);
+        ctx.fillStyle = en.isBoss ? D.color : '#ef4444'; ctx.fillRect(-bw / 2, -r - 10, bw * pct, en.isBoss ? 7 : 3);
+      }
+      ctx.restore();
+    }
+
     function stepPhysics(dt) {
       if (!state.running || state.paused) return;
       const simDt = dt * state.speedMult;
@@ -2283,6 +2681,7 @@
         if (en.pushCd > 0) en.pushCd -= simDt;
         en.age += simDt;
 
+        if (en.isDungeon) { updateDungeon(en, simDt); continue; }
         if (en.isDropper) { updateDropper(en, simDt); continue; }
         if (en.attacker) {
           en.atkCd -= simDt;
@@ -2325,6 +2724,7 @@
         }
       }
 
+      const frostSlow = state.enemies.filter(e => e.isBoss && e.dtype === 'frost' && !(e.falling > 0));
       const rune = getRune();
       const asMult = 1 + state.spLevels.as * 0.05 + rune.spd / 100;
       const criChance = Math.min(0.95, 0.08 + state.spLevels.cri * 0.02 + rune.cri / 100);
@@ -2359,11 +2759,11 @@
           }
         }
 
-        u.cdTimer -= simDt * asMult;
+        u.cdTimer -= simDt * asMult * (1 + eqSum(u, 'aspd') / 100) * (frostSlow && frostSlow.some(f => Math.hypot(f.x - u.x, f.y - u.y) < 150) ? 0.6 : 1);
         if (u.cdTimer > 0) continue;
 
         let target = null;
-        let bestDist = u.range;
+        let bestDist = u.range + eqSum(u, 'rng');
         for (const en of state.enemies) {
           if (en.falling > 0) continue;
           const d = Math.hypot(en.x - u.x, en.y - u.y);
@@ -2437,17 +2837,18 @@
       }
 
       state.roundTimer -= simDt;
-      const allDone = state.spawnQueue === 0 && state.enemies.length === 0;
+      updateDungeonState();
+      const allDone = state.spawnQueue === 0 && !state.enemies.some(e => !e.isDungeon);
       if (allDone || state.roundTimer <= 0) {
         if (state.roundTimer <= 0 && state.enemies.some(e => e.isDropper)) {
           state.lives = 0;
           state.endReason = 'drop';
         }
-        const leaked = state.enemies.filter(e => !e.isDropper).length + state.spawnQueue;
+        const leaked = state.enemies.filter(e => !e.isDropper && !e.isDungeon).length + state.spawnQueue;
         if (leaked > 0 && state.lives > 0) {
           const loss = hasSub('SD') ? state.lives : Math.min(state.lives, Math.ceil(leaked / 4));
           state.lives -= loss;
-          state.enemies = [];
+          state.enemies = state.enemies.filter(e => e.isDungeon);
           state.spawnQueue = 0;
           showToast(`⚠️ 잔여 적 ${leaked}기 돌파! 라이프 -${loss}`);
         }
@@ -2699,6 +3100,22 @@
           ctx.strokeStyle = '#fb7185'; ctx.lineWidth = 2; ctx.shadowColor = '#ef4444'; ctx.shadowBlur = 8;
           ctx.beginPath(); ctx.moveTo(sh.x, sh.y); ctx.lineTo(sh.tx, sh.ty); ctx.stroke();
         }
+        ctx.restore();
+      }
+
+      if (state.dungeon) {
+        const dg = state.dungeon, D = dungeonById(dg.id);
+        const left = Math.max(0, dg.limit - (state.time - dg.t0));
+        const alive = state.enemies.filter(e => e.isDungeon);
+        const boss = alive.find(e => e.isBoss);
+        const txt = `${D.icon} ${D.name} Lv.${dg.level} · ${left.toFixed(0)}초 · ${boss ? `HP ${Math.round(boss.hp / boss.maxHp * 100)}%` : `남은 ${alive.length}`}`;
+        ctx.save();
+        ctx.font = '900 11px system-ui, sans-serif'; ctx.textAlign = 'center';
+        const tw = ctx.measureText(txt).width + 18;
+        ctx.fillStyle = 'rgba(6, 78, 59, 0.88)';
+        ctx.fillRect(w / 2 - tw / 2, 32, tw, 20);
+        ctx.strokeStyle = D.color; ctx.lineWidth = 1.2; ctx.strokeRect(w / 2 - tw / 2, 32, tw, 20);
+        ctx.fillStyle = '#ecfdf5'; ctx.fillText(txt, w / 2, 46);
         ctx.restore();
       }
 
@@ -3175,6 +3592,7 @@
     }
 
     function drawEnemyEntity(en) {
+      if (en.isDungeon) { drawDungeonEnt(en); return; }
       if (en.isDropper) { drawDropper(en); return; }
       const r = 10;
       ctx.save();
@@ -3298,12 +3716,17 @@
       document.getElementById('hudRoundText').textContent = `R:${state.round}${clearedMark}`;
       document.getElementById('hudWaveState').textContent = state.spawnQueue > 0 ? '소환중' : '교전중';
 
-      const activeEnemies = state.enemies.length + state.spawnQueue;
+      const activeEnemies = state.enemies.filter(e => !e.isDungeon).length + state.spawnQueue;
       document.getElementById('hudEnemyCount').textContent = `적 ${activeEnemies}/${state.roundTotal || 0}`;
       document.getElementById('hudTimer').textContent = `${Math.max(0, state.roundTimer).toFixed(1)}s`;
       document.getElementById('hudMinerals').textContent = state.minerals;
       document.getElementById('hudGas').textContent = state.gas;
       document.getElementById('hudLives').textContent = state.lives;
+      {
+        const db = document.getElementById('openDgBtn');
+        db.textContent = state.dungeon ? `🏰 진행중` : `🏰 던전 🗝${state.keys}`;
+        db.style.boxShadow = (!state.dungeon && state.keys > 0) ? '0 0 8px #34d399' : 'none';
+      }
       {
         const ub = document.getElementById('openUltBtn');
         const tot = ELEM_KEYS.reduce((a, k) => a + state.shards[k], 0);
@@ -3334,14 +3757,17 @@
         document.getElementById('selSub').textContent = `유닛 터치 시 고유 액션 스킬 즉시 발동 가능 · 드래그 자유 배치`;
         sellBtn.classList.add('hidden');
         skillBtn.classList.add('hidden');
+        document.getElementById('equipBtn').classList.add('hidden');
       } else {
         const dmg = getUnitDamage(u);
         port.textContent = u.tierName.slice(0, 2);
         port.style.borderColor = u.tierColor;
         document.getElementById('selTitle').textContent = `[${u.tierName}] #${u.codeNo} ${u.name} (+${state.enhanceLv})`;
-        document.getElementById('selSub').textContent = `공격 ${dmg} · 액션 [${u.skillName}]: ${u.skillDesc}`;
+        const gearTxt = ['weapon', 'armor', 'acc'].filter(k => u.eq && u.eq[k]).map(k => GEAR_SLOTS[k].icon).join('');
+        document.getElementById('selSub').textContent = `${gearTxt ? gearTxt + ' ' : ''}공격 ${dmg} · 액션 [${u.skillName}]: ${u.skillDesc}`;
         sellBtn.classList.remove('hidden');
         skillBtn.classList.remove('hidden');
+        document.getElementById('equipBtn').classList.remove('hidden');
       }
     }
 
@@ -3481,6 +3907,8 @@
       state.pity = 0;
       state.draggingUid = null;
       state.enemies = [];
+      state.keys = 1; state.dungeon = null;
+      progression.inventory.forEach(it => { it.eq = null; });
       state.projectiles = [];
       state.enemyShots = [];
       state.endReason = '';
@@ -3866,6 +4294,8 @@
 
     document.getElementById('openCodexBtn').addEventListener('click', () => openCodexModal('units'));
     document.getElementById('openUltBtn').addEventListener('click', openUltWindow);
+    document.getElementById('openDgBtn').addEventListener('click', openDungeonWindow);
+    document.getElementById('equipBtn').addEventListener('click', openEquipWindow);
     document.getElementById('resetProgBtn').addEventListener('click', () => {
       if (!confirm('모든 진행 기록(해금 난이도, 누적 SP, 룬 강화)을 지우고 처음부터 시작할까요?')) return;
       try { localStorage.removeItem(PROG_STORAGE_KEY); } catch (e) {}
@@ -3926,7 +4356,6 @@
       requestAnimationFrame(mainLoop);
     };
   </script>
-
 <script>if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
 </body>
 </html>
